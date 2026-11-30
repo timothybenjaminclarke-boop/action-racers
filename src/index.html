@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Action Racers: Superhero Grand Prix — cel-shaded 3D arcade racing with 16 superhero tracks, 13 vehicles, Local 2P Split-Screen, and Online 2P WebRTC multiplayer." />
+  <meta name="theme-color" content="#090d1e" />
+  <meta name="referrer" content="no-referrer" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Action Racers: Superhero Grand Prix" />
+  <meta property="og:description" content="Cel-shaded 3D superhero arcade racer with 16 tracks, 4 Grand Prix cups, Local 2P Split-Screen, and Online 2P Room-Code Multiplayer." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpolygon points='10,6 54,6 60,22 32,58 4,22' fill='%23ffea00' stroke='%2305070f' stroke-width='4'/%3E%3Cpolygon points='15,12 49,12 53,22 32,49 11,22' fill='%23ff1744' stroke='%2305070f' stroke-width='3'/%3E%3Cpolygon points='35,16 20,33 31,33 26,46 44,27 33,27' fill='%2300e5ff' stroke='%2305070f' stroke-width='2'/%3E%3C/svg%3E" />
+  <title>Action Racers: Superhero Grand Prix</title>
+  <link rel="stylesheet" href="./styles/main.css" />
+</head>
+<body>
+  <main id="app">
+    <canvas id="game-canvas" aria-label="3D Metropolis at Midnight comic arcade racing track"></canvas>
+    <canvas id="speedlines-canvas" aria-hidden="true"></canvas>
+    <div id="warp-flash" aria-hidden="true"></div>
+    <div id="split-divider" hidden aria-hidden="true"></div>
+    <div id="online-hud-badge" class="online-hud-badge" role="status" aria-live="polite" hidden>ONLINE 2P</div>
+    <div class="comic-frame-vignette" aria-hidden="true"></div>
+
+    <!-- Screen-reader live region (kept outside #hud so inert never blocks announcements) -->
+    <div id="sr-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- IN-GAME COMIC BOOK HUD -->
+    <div id="hud" class="hidden" role="region" aria-label="Race telemetry HUD">
+      <div class="top-left-stack">
+        <div class="split-player-tag p1-tag" id="p1-split-tag">P1 • LAP 1/3</div>
+        <div class="comic-box caption-panel">
+          <div class="caption-header" id="caption-kicker">RACE ON</div>
+          <div class="caption-body" id="caption-text">METROPOLIS — GO!</div>
+        </div>
+        <div class="track-mech-pill" id="track-mech-pill">
+          <div class="track-mech-row">
+            <span id="track-mech-label">☀ SOLAR BEAMS</span>
+            <span class="track-mech-val" id="track-mech-val">READY</span>
+          </div>
+          <div class="track-mech-bar" id="track-mech-bar" hidden>
+            <div class="track-mech-fill" id="track-mech-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="lap-panel">
+        <div class="lap-text" id="hud-lap">LAP 1/3</div>
+        <div class="timer-text" id="hud-timer">00:00.00</div>
+        <div>
+          <span class="dir-pill" id="hud-dir">► FORWARD</span>
+          <span class="hud-gp-pill" id="hud-gp" hidden>GP 1 • 1/4</span>
+        </div>
+      </div>
+      <div class="item-toast" id="item-toast" aria-hidden="true">POWERUP!</div>
+
+      <div class="pos-panel">
+        <div class="place-badge">
+          <div class="place-value" id="hud-place">1ST</div>
+          <div class="place-label">PLACE</div>
+        </div>
+        <div class="speed-badge">
+          <div class="speed-value" id="hud-speed">0</div>
+          <div class="speed-unit">MPH</div>
+        </div>
+      </div>
+
+      <div id="center-callout" aria-hidden="true">
+        <div class="callout-burst" id="callout-text">READY!</div>
+      </div>
+
+      <div class="bottom-left">
+        <div class="minimap-panel" aria-hidden="true">
+          <div class="minimap-title">METROPOLIS LOOP</div>
+          <canvas id="minimap-canvas" width="280" height="210"></canvas>
+        </div>
+        <div class="hud-actions">
+          <button type="button" class="hud-btn" id="btn-pause">PAUSE [P]</button>
+          <button type="button" class="hud-btn" id="btn-music">BGM: ON [N]</button>
+          <button type="button" class="hud-btn" id="btn-mute">SFX: ON [M]</button>
+          <button type="button" class="hud-btn" id="btn-restart-hud">RESET [R]</button>
+        </div>
+      </div>
+
+      <div class="bottom-center">
+        <div class="drift-tier-pill" id="drift-tier-pill" aria-hidden="true">
+          <div id="drift-tier-label">DRIFT</div>
+          <div class="drift-meter-track"><div class="drift-meter-fill" id="drift-meter-fill"></div></div>
+        </div>
+        <div class="bottom-center-row">
+          <button type="button" class="powerup-slot" id="powerup-slot">
+            <span class="powerup-icon-box" id="powerup-icon" aria-hidden="true">?</span>
+            <span class="powerup-meta">
+              <span class="powerup-kicker" id="powerup-kicker">ITEM</span>
+              <span class="powerup-name" id="powerup-name">EMPTY</span>
+              <span class="powerup-key" id="powerup-key">HIT ? CUBES • [E]</span>
+            </span>
+          </button>
+          <button type="button" class="super-ability-btn ready" id="super-ability-btn" hidden>
+            <span class="super-ability-icon" id="super-ability-icon" aria-hidden="true">✦</span>
+            <span class="powerup-meta" style="flex:1;">
+              <span class="powerup-kicker" id="super-ability-kicker" style="color:inherit;">SPECIAL [Q]</span>
+              <span class="powerup-name" id="super-ability-name" style="font-size:1rem;">HYPER-PHASE</span>
+              <span class="super-ability-bar"><span class="super-ability-fill" id="super-ability-fill"></span></span>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <div class="nitro-panel">
+        <div class="nitro-header">
+          <span class="nitro-label">NITRO</span>
+          <span class="nitro-status" id="nitro-status">DRIFT</span>
+        </div>
+        <div
+          class="nitro-segments"
+          id="nitro-segments"
+          role="progressbar"
+          aria-label="Nitro boost charge"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="40"
+        >
+          <div class="nitro-seg"></div>
+          <div class="nitro-seg"></div>
+          <div class="nitro-seg"></div>
+          <div class="nitro-seg"></div>
+          <div class="nitro-seg"></div>
+          <div class="nitro-seg"></div>
+          <div class="nitro-seg"></div>
+          <div class="nitro-seg"></div>
+          <div class="nitro-seg"></div>
+          <div class="nitro-seg"></div>
+        </div>
+        <div class="drift-hint">
+          <span>SPACE DRIFT</span>
+          <span>SHIFT NITRO</span>
+        </div>
+      </div>
+
+      <!-- PLAYER 2 SPLIT-SCREEN HUD (Visible in 2P Local Split-Screen!) -->
+      <div id="p2-hud" role="region" aria-label="Player 2 telemetry HUD">
+        <div class="p2-top-bar">
+          <div class="split-player-tag p2-tag" id="p2-split-tag">P2 • LAP 1/3</div>
+          <div class="place-badge" style="background:#00e5ff; color:#05070f;">
+            <div class="place-value" id="p2-hud-place">2ND</div>
+            <div class="place-label">PLACE</div>
+          </div>
+          <div class="speed-badge">
+            <div class="speed-value" id="p2-hud-speed">0</div>
+            <div class="speed-unit">MPH</div>
+          </div>
+        </div>
+
+        <div class="p2-bottom-left">
+          <div class="drift-tier-pill" id="p2-drift-tier-pill" aria-hidden="true">
+            <div id="p2-drift-tier-label">DRIFT</div>
+            <div class="drift-meter-track"><div class="drift-meter-fill" id="p2-drift-meter-fill"></div></div>
+          </div>
+          <div class="p2-hud-pill-row">
+            <div class="powerup-slot" id="p2-powerup-slot">
+              <div class="powerup-icon-box" id="p2-powerup-icon" aria-hidden="true">?</div>
+              <div class="powerup-meta">
+                <span class="powerup-kicker" id="p2-powerup-kicker">P2 ITEM</span>
+                <span class="powerup-name" id="p2-powerup-name">EMPTY</span>
+                <span class="powerup-key" id="p2-powerup-key">[L] USE</span>
+              </div>
+            </div>
+            <div class="super-ability-btn ready" id="p2-super-ability-btn" hidden>
+              <div class="super-ability-icon" id="p2-super-ability-icon" aria-hidden="true">✦</div>
+              <div class="powerup-meta" style="flex:1;">
+                <span class="powerup-kicker" id="p2-super-ability-kicker" style="color:inherit;">SPECIAL [;]</span>
+                <span class="powerup-name" id="p2-super-ability-name" style="font-size:0.95rem;">SPECIAL</span>
+                <div class="super-ability-bar"><div class="super-ability-fill" id="p2-super-ability-fill"></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="p2-nitro-panel">
+          <div class="nitro-header">
+            <span class="nitro-label" style="color:#00e5ff;">P2 NITRO</span>
+            <span class="nitro-status" id="p2-nitro-status">DRIFT</span>
+          </div>
+          <div
+            class="nitro-segments"
+            id="p2-nitro-segments"
+            role="progressbar"
+            aria-label="Player 2 nitro boost charge"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="40"
+          >
+            <div class="nitro-seg"></div><div class="nitro-seg"></div><div class="nitro-seg"></div><div class="nitro-seg"></div><div class="nitro-seg"></div>
+            <div class="nitro-seg"></div><div class="nitro-seg"></div><div class="nitro-seg"></div><div class="nitro-seg"></div><div class="nitro-seg"></div>
+          </div>
+          <div class="drift-hint">
+            <span>R-SHIFT DRIFT</span>
+            <span>ENTER NITRO</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- HIDDEN ADMIN MODE TOOLBAR (Ctrl+Shift+A / Alt+Shift+A / 5x Title Click / ?admin=1) -->
+    <div id="admin-bar" class="admin-bar" role="toolbar" hidden aria-label="Admin testing tools">
+      <span class="admin-badge">★ ADMIN</span>
+      <select id="admin-track-select" class="admin-select" aria-label="Admin select track"></select>
+      <button type="button" class="admin-btn" id="admin-race-btn">TEST TRACK</button>
+      <select id="admin-car-select" class="admin-select" aria-label="Admin select car"></select>
+      <button type="button" class="admin-btn" id="admin-full-q">FULL [Q]</button>
+      <button type="button" class="admin-btn" id="admin-full-nitro">NITRO</button>
+      <button type="button" class="admin-btn" id="admin-lap3">LAP 3</button>
+      <button type="button" class="admin-btn" id="admin-win">WIN</button>
+      <button type="button" class="admin-btn danger" id="admin-exit">EXIT</button>
+    </div>
+
+    <!-- PERSISTENT CORNER INSTRUCTIONS & AUDIO BAR (MENU SCREENS) -->
+    <div id="corner-tools" class="corner-tools" role="toolbar" aria-label="Help and audio controls">
+      <button type="button" class="corner-btn" id="btn-instructions">? HELP</button>
+      <button type="button" class="corner-btn cyan-btn" id="btn-start-mute">AUDIO: ON</button>
+    </div>
+
+    <!-- SIMPLIFIED ARCADE MENU OVERLAY (1: TITLE -> 2: GRAND PRIX / TRACK -> 3: GARAGE) -->
+    <div id="start-overlay" class="cover-overlay" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+      <!-- STEP 1: CLEAN TITLE SCREEN -->
+      <div id="step-welcome" class="welcome-stage">
+        <div class="logo-shield-wrap">
+          <svg class="welcome-crest-svg" viewBox="0 0 120 88" aria-hidden="true">
+            <polygon points="24,6 96,6 114,30 60,82 6,30" fill="#ffea00" stroke="#05070f" stroke-width="6"/>
+            <polygon points="30,14 90,14 103,30 60,71 17,30" fill="#ff1744" stroke="#05070f" stroke-width="4"/>
+            <polygon points="64,19 37,45 56,45 48,66 82,36 62,36" fill="#00e5ff" stroke="#05070f" stroke-width="3.5"/>
+          </svg>
+          <h1 id="welcome-title" class="welcome-logo-title">ACTION RACERS</h1>
+        </div>
+        <button type="button" class="press-start-banner" id="btn-welcome-continue">
+          PLAY
+        </button>
+      </div>
+
+      <!-- STEP 2: GRAND PRIX, SINGLE RACE & 2-PLAYER MODE SELECT -->
+      <div id="step-map" class="comic-cover" style="width: min(860px, 96vw);" hidden>
+        <div class="step-header">
+          <h2 class="step-title" id="cover-title" tabindex="-1">SELECT EVENT</h2>
+          <div class="mode-tabs" role="group" aria-label="Race mode" style="margin-bottom:0;">
+            <button type="button" class="tab-pill" id="tab-mode-gp" aria-pressed="true">GRAND PRIX</button>
+            <button type="button" class="tab-pill" id="tab-mode-single" aria-pressed="false">SINGLE RACE</button>
+          </div>
+        </div>
+
+        <div class="mp-mode-row" role="group" aria-label="Player mode">
+          <button type="button" class="mp-pill" id="tab-mp-1p" aria-pressed="true">1P SOLO</button>
+          <button type="button" class="mp-pill" id="tab-mp-local2p" aria-pressed="false">2P SPLIT</button>
+          <button type="button" class="mp-pill online-pill" id="tab-mp-online2p" aria-pressed="false">🌐 2P ONLINE</button>
+        </div>
+
+        <!-- ONLINE 2P WEBRTC ROOM LOBBY -->
+        <div id="online-lobby-box" class="online-lobby-box" hidden>
+          <div class="online-row">
+            <button type="button" class="online-btn host-btn" id="btn-online-host">HOST</button>
+            <span style="font-weight:800; opacity:0.8;">OR</span>
+            <input type="text" id="online-room-input" class="online-code-input" maxlength="8" placeholder="CODE" aria-label="Enter room code">
+            <button type="button" class="online-btn" id="btn-online-join">JOIN</button>
+            <button type="button" class="online-btn warn-btn" id="btn-online-leave" hidden>LEAVE</button>
+          </div>
+          <div class="online-row" id="online-room-share-row" hidden>
+            <span style="font-size:0.82rem; font-weight:800;">CODE:</span>
+            <span class="online-code-badge" id="online-room-code">------</span>
+            <button type="button" class="online-btn" id="btn-copy-invite">📋 COPY LINK</button>
+          </div>
+          <div class="online-status-pill" id="online-status-pill" role="status" aria-live="polite">HOST OR ENTER A CODE TO PLAY ONLINE</div>
+        </div>
+
+        <div class="gp-picker" id="gp-picker" role="group" aria-label="Select Grand Prix"></div>
+        <div class="course-picker" id="course-picker" role="group" aria-label="Select Track" hidden></div>
+
+        <div class="cover-actions">
+          <button type="button" class="comic-secondary" id="btn-map-back">◄ BACK</button>
+          <button type="button" class="comic-cta pulse-cta" id="btn-to-car-select">GARAGE ►</button>
+        </div>
+      </div>
+
+      <!-- STEP 3: 5-TIER 3D GARAGE SHOWROOM -->
+      <div id="step-car" class="comic-cover" style="width: min(820px, 96vw); padding: 14px 18px 16px;" hidden>
+        <div class="step-header" style="margin-bottom: 10px;">
+          <h2 class="step-title" id="car-step-title" tabindex="-1">GARAGE</h2>
+          <div class="tier-tabs" id="car-tier-tabs" role="group" aria-label="Vehicle class" style="margin-bottom:0;">
+            <button type="button" class="tab-pill" data-tier="0" aria-pressed="true">STARTER</button>
+            <button type="button" class="tab-pill" data-tier="1" aria-pressed="false">PRO</button>
+            <button type="button" class="tab-pill" data-tier="2" aria-pressed="false">LEGEND</button>
+            <button type="button" class="tab-pill" data-tier="3" aria-pressed="false">COSMIC</button>
+            <button type="button" class="tab-pill super-tab" data-tier="4" aria-pressed="false">★ SUPER</button>
+          </div>
+        </div>
+
+        <div id="p2-garage-tabs" class="p2-garage-tabs" hidden>
+          <button type="button" class="p2-slot-btn" data-slot="0" aria-pressed="true">P1: KRYPTON COMET</button>
+          <button type="button" class="p2-slot-btn" data-slot="1" aria-pressed="false">P2: GOTHAM WEDGE</button>
+        </div>
+
+        <div class="car-picker" id="car-picker" role="group" aria-label="Select car"></div>
+
+        <div class="cover-actions">
+          <button type="button" class="comic-secondary" id="btn-car-back">◄ BACK</button>
+          <button type="button" class="comic-cta pulse-cta" id="btn-start">RACE!</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- HOW TO PLAY & CONTROLS MODAL (Native <dialog>) -->
+    <dialog id="instructions-dialog" class="comic-dialog" closedby="any" aria-labelledby="inst-title">
+      <div class="dialog-card">
+        <div class="step-header" style="margin-bottom: 10px;">
+          <h1 id="inst-title" class="step-title">HOW TO PLAY</h1>
+        </div>
+
+        <div class="inst-basics">
+          <div class="inst-tip"><strong>1. DRIFT TURNS</strong>Hold <kbd>SPACE</kbd> to charge Nitro &amp; Mini-Turbo.</div>
+          <div class="inst-tip"><strong>2. NITRO BOOST</strong>Hit <kbd>SHIFT</kbd> on straights for max speed.</div>
+          <div class="inst-tip"><strong>3. ITEMS &amp; POWERS</strong>Hit <strong>?</strong> cubes (<kbd>E</kbd>). Special cars use <kbd>Q</kbd>.</div>
+        </div>
+
+        <p class="inst-section-label">CONTROLS</p>
+        <div class="controls-panel" style="margin-bottom: 12px;">
+          <ul class="controls-grid">
+            <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span>Drive (P1 / 1P)</span></li>
+            <li><kbd>SPACE</kbd> / <kbd>SHIFT</kbd> <span>Drift / Nitro</span></li>
+            <li><kbd>E</kbd> / <kbd>Q</kbd> <span>Item / Special</span></li>
+            <li><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> <span>Drive (P2 / 1P)</span></li>
+            <li><kbd>R-SHIFT</kbd> / <kbd>ENTER</kbd> <span>P2 Drift / Nitro</span></li>
+            <li><kbd>L</kbd> / <kbd>;</kbd> <span>P2 Item / Special</span></li>
+            <li><kbd>P</kbd> <kbd>R</kbd> <kbd>M</kbd> <kbd>N</kbd> <span>Pause / Reset / SFX / BGM</span></li>
+            <li><kbd>GAMEPAD</kbd> <span>Supported</span></li>
+          </ul>
+        </div>
+
+        <p class="inst-section-label">ITEMS</p>
+        <div class="controls-panel" style="margin-bottom: 14px;">
+          <ul class="powerup-legend">
+            <li><span class="legend-badge" style="background:#ff1744;">⚡</span><span><strong>Heat Vision</strong> — Zap ahead</span></li>
+            <li><span class="legend-badge" style="background:#00e676;">♦</span><span><strong>Kryptonite</strong> — Drop mine</span></li>
+            <li><span class="legend-badge" style="background:#00e5ff;">◎</span><span><strong>Sonic Shield</strong> — Shield + blast</span></li>
+            <li><span class="legend-badge" style="background:#64f5ff;">❄</span><span><strong>Arctic Breath</strong> — Freeze rivals</span></li>
+            <li><span class="legend-badge" style="background:#ffea00;">★</span><span><strong>Solar Surge</strong> — Boost + Nitro</span></li>
+            <li><span class="legend-badge" style="background:#ff00a8;">◈</span><span><strong>Phantom Warp</strong> — Autopilot</span></li>
+            <li><span class="legend-badge" style="background:#ffab00;">Ω</span><span><strong>Super Magnet</strong> — Drain speed</span></li>
+            <li><span class="legend-badge" style="background:#ff5722;">☄</span><span><strong>Meteors</strong> — Hit leader</span></li>
+          </ul>
+        </div>
+
+        <form method="dialog" class="cover-actions">
+          <button type="button" class="comic-secondary" id="btn-reset-save" style="font-size:0.88rem; min-height:42px;">RESET SAVE</button>
+          <button type="submit" value="close" class="comic-cta" id="btn-close-instructions" style="min-height:42px; font-size:1.2rem;" autofocus>GOT IT!</button>
+        </form>
+      </div>
+    </dialog>
+
+    <!-- PAUSE OVERLAY -->
+    <div id="pause-overlay" class="cover-overlay" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
+      <div class="comic-cover" style="max-width: 420px; text-align: center;">
+        <div class="masthead" style="margin-bottom: 14px;">
+          <h1 id="pause-title" style="font-size: 2.4rem;">PAUSED</h1>
+        </div>
+        <div class="cover-actions">
+          <button type="button" class="comic-cta" id="btn-resume">RESUME</button>
+          <button type="button" class="comic-secondary" id="btn-pause-restart">RESTART</button>
+          <button type="button" class="comic-secondary" id="btn-pause-menu">MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- FINISH / GRAND PRIX PODIUM OVERLAY -->
+    <div id="finish-overlay" class="cover-overlay" role="dialog" aria-modal="true" aria-labelledby="finish-title" hidden>
+      <div class="comic-cover" style="width: min(620px, 95vw);">
+        <div class="masthead" style="margin-bottom: 10px;">
+          <div class="finish-gp-logo-wrap" id="finish-gp-logo" hidden></div>
+          <div class="masthead-kicker" id="finish-kicker">RACE COMPLETE</div>
+          <h1 id="finish-title">1ST PLACE!</h1>
+          <div class="masthead-sub" id="finish-sub">METROPOLIS MIDNIGHT</div>
+        </div>
+
+        <div class="unlock-banner" id="unlock-banner" hidden></div>
+
+        <table class="results-table">
+          <caption class="visually-hidden">Race standings</caption>
+          <thead>
+            <tr id="results-head-row">
+              <th scope="col">POS</th>
+              <th scope="col">RACER</th>
+              <th scope="col">TIME</th>
+              <th scope="col" id="th-pts" hidden>PTS</th>
+              <th scope="col" id="th-total" hidden>CUP</th>
+            </tr>
+          </thead>
+          <tbody id="results-body"></tbody>
+        </table>
+
+        <div class="cover-actions">
+          <button type="button" class="comic-cta pulse-cta" id="btn-next-course">NEXT ►</button>
+          <button type="button" class="comic-secondary" id="btn-play-again">REPLAY</button>
+          <button type="button" class="comic-secondary" id="btn-finish-menu">MENU</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

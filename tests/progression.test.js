@@ -1,0 +1,77 @@
+import { describe, it, expect } from 'vitest';
+import {
+  loadProgress,
+  saveProgress,
+  isCarUnlocked,
+  recordCarWin,
+  isGpUnlocked,
+} from '../src/utils/progression.js';
+import { COURSES, GRAND_PRIXS } from '../src/data/courses.js';
+import { CAR_SCHEMES } from '../src/data/vehicles.js';
+
+function makeMemoryStorage(initial = {}) {
+  const map = new Map(Object.entries(initial));
+  return {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+  };
+}
+
+describe('Progression Persistence, Real CAR_SCHEMES tierSlot & Privacy-Mode Safety', () => {
+  it('safely handles corrupt JSON, strict privacy SecurityError, and unknown IDs', () => {
+    const badStorage = makeMemoryStorage({ actionRacersProgress_v2: '{not-valid-json' });
+    const def = loadProgress(COURSES, GRAND_PRIXS, CAR_SCHEMES, badStorage);
+    expect(def).toEqual({ unlockedGpMax: 0, unlockedCarTierMax: 0, wonGps: [], wonCars: {} });
+
+    // Simulate Safari "Block All Cookies" throwing SecurityError
+    const throwingStorage = {
+      getItem() { throw new Error('SecurityError'); },
+      setItem() { throw new Error('SecurityError'); },
+    };
+    expect(loadProgress(COURSES, GRAND_PRIXS, CAR_SCHEMES, throwingStorage)).toEqual(def);
+    expect(saveProgress(def, { storage: throwingStorage })).toBe(false);
+
+    const firstCarId = CAR_SCHEMES[0].id;
+    const dirtyStorage = makeMemoryStorage({
+      actionRacersProgress_v2: JSON.stringify({
+        unlockedGpMax: 99,
+        unlockedCarTierMax: -5,
+        wonGps: ['justice', 'justice', 'bogus_cup'],
+        wonCars: { [firstCarId]: true, bogus_car: true },
+      }),
+    });
+    const clean = loadProgress(COURSES, GRAND_PRIXS, CAR_SCHEMES, dirtyStorage);
+    expect(clean.unlockedGpMax).toBe(GRAND_PRIXS.length - 1);
+    expect(clean.unlockedCarTierMax).toBe(0);
+    expect(clean.wonGps).toEqual(['justice']);
+    expect(clean.wonCars).toEqual({ [firstCarId]: true });
+  });
+
+  it('enforces real CAR_SCHEMES tierSlot progression and blocks Admin-tainted saves', () => {
+    const storage = makeMemoryStorage();
+    const prog = loadProgress(COURSES, GRAND_PRIXS, CAR_SCHEMES, storage);
+    const tier0 = CAR_SCHEMES.filter((c) => c.tier === 0);
+    const car0 = tier0.find((c) => c.tierSlot === 0);
+    const car1 = tier0.find((c) => c.tierSlot === 1);
+    const car2 = tier0.find((c) => c.tierSlot === 2);
+
+    expect(isGpUnlocked(prog, 0, false)).toBe(true);
+    expect(isGpUnlocked(prog, 1, false)).toBe(false);
+    // Only slot 0 in Tier 0 starts unlocked on a fresh save!
+    expect(isCarUnlocked(prog, CAR_SCHEMES, car0, false)).toBe(true);
+    expect(isCarUnlocked(prog, CAR_SCHEMES, car1, false)).toBe(false);
+    expect(isCarUnlocked(prog, CAR_SCHEMES, car2, false)).toBe(false);
+
+    // Tainted Admin session cannot unlock or save
+    expect(recordCarWin(prog, CAR_SCHEMES, car0.id, { sessionTaintedByAdmin: true })).toBeNull();
+    expect(saveProgress(prog, { sessionTaintedByAdmin: true, storage })).toBe(false);
+    expect(isCarUnlocked(prog, CAR_SCHEMES, car1, false)).toBe(false);
+
+    // Clean win with car0 unlocks car1 (not car2 yet)
+    const msg = recordCarWin(prog, CAR_SCHEMES, car0.id);
+    expect(msg).toContain(car1.name.toUpperCase());
+    expect(isCarUnlocked(prog, CAR_SCHEMES, car1, false)).toBe(true);
+    expect(isCarUnlocked(prog, CAR_SCHEMES, car2, false)).toBe(false);
+    expect(saveProgress(prog, { storage })).toBe(true);
+  });
+});

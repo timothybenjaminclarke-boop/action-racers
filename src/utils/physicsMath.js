@@ -1,0 +1,68 @@
+/**
+ * Pure gameplay physics math helpers (unit-testable with zero Three.js/DOM state).
+ */
+
+/**
+ * Computes exact wrapped forward u distance skipped during a segment portal warp
+ * so totalProgress never undercounts (fixing the Galactic Warpway 4th-lap bug).
+ */
+export function computePortalWarpProgressBonus(currWrapped, destU) {
+  let skippedU = destU - currWrapped;
+  if (skippedU < -0.5) skippedU += 1;
+  if (skippedU > 0 && skippedU < 0.12) return skippedU;
+  return 0;
+}
+
+/**
+ * Guards against backward travel past a Galactic Warpway arrival portal warping
+ * the racer forward onto the next street.
+ */
+export function isForwardSegmentBoundaryCrossing(prevSeg, currSeg, numSegs, speed) {
+  if (speed <= 0) return false;
+  return currSeg === (prevSeg + 1) % numSegs;
+}
+
+/**
+ * Frame-rate independent Fortress Half-Pipe pump check (rate in m/s rather than per-frame delta).
+ * Equivalent to the original 0.04m/frame at 60Hz (= 2.4 m/s), now consistent at 60/120/144/240Hz.
+ */
+export function shouldPumpHalfPipe(prevElev, currElev, dt, speed) {
+  if (speed <= 26 || dt <= 1e-5) return false;
+  const descentRate = (prevElev - currElev) / dt;
+  return descentRate > 2.4;
+}
+
+/**
+ * Converts a 60Hz per-frame damping multiplier (e.g. 0.93 or 0.95) into a dt-independent multiplier.
+ */
+export function applyDtFriction(value, multAt60Hz, dt) {
+  return value * Math.pow(multAt60Hz, Math.max(0, dt) * 60);
+}
+
+/**
+ * Returns true if a normalized track coordinate (u, lat) lies inside any Void Pit opening.
+ */
+export function isInsideVoidPit(u, lat, voidPits, marginU = 0.94, marginLat = 0.3) {
+  if (!voidPits || !voidPits.length) return false;
+  const wrapped = ((u % 1) + 1) % 1;
+  for (const pit of voidPits) {
+    let du = Math.abs(wrapped - pit.u);
+    if (du > 0.5) du = 1 - du;
+    if (du < pit.halfU * marginU && Math.abs(lat - pit.lat) < pit.halfW - marginLat) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function didCrossFinishLine(prevU, currU, dir, ds, finishU = 0) {
+  if (ds <= 0) return false;
+  const eps = 1e-6;
+  if (finishU < eps) {
+    return dir >= 0 ? (prevU > 0.85 && currU < 0.15) : (prevU < 0.15 && currU > 0.85);
+  }
+  if (dir >= 0) {
+    return prevU < finishU && currU >= finishU && (currU - prevU) < 0.2;
+  }
+  return prevU > finishU && currU <= finishU && (prevU - currU) < 0.2;
+}
