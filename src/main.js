@@ -8,6 +8,7 @@ import {
   isOnline2P,
   getLocalPrimaryRacer,
   isLocalHumanRacer,
+  addCameraShake,
 } from './state/gameState.js';
 import { dom } from './ui/dom.js';
 import { sound } from './audio/ComicSoundEngine.js';
@@ -55,6 +56,7 @@ import {
   applyCarLivery,
 } from './vehicles/vehicleBuilder.js';
 import {
+  spawnComicBubble,
   updateFX,
   clearTransientRaceFX,
   resizeSpeedLinesCanvas,
@@ -112,6 +114,7 @@ import {
   renderCarPicker,
   selectPlayerCarScheme,
   updateStartButtonLabel,
+  positionGarageShowroom,
   setMenuStep,
   openMainMenu,
   showFinishScreen,
@@ -767,10 +770,24 @@ bindOnlineHooks({
 // 4. GAMEPADS, HOP & KEYBOARD / UI EVENT HANDLERS
 // =========================================================================
 function triggerHumanHop(r) {
-  if (!r || r.recoveryState !== 'none' || r.riftFlipTimer > 0) return;
+  if (!r || r.recoveryState !== 'none' || r.riftFlipTimer > 0 || r.spinTimer > 0 || r.frozenTimer > 0) return;
   if (r.hopTimer <= 0 && r.speed > 18) {
     r.hopTimer = HOP_DURATION;
     if (isLocalHumanRacer(r)) sound.playHop();
+    // Fortress of Solitude Half-Pipe Lip Boost reward when hopping off a high snowy wall!
+    if ((r.halfPipeWall || 0) > 0.72 && r.speed > 32 && (r.featureCooldown || 0) <= 0) {
+      r.featureCooldown = 0.85;
+      r.padBoostTimer = Math.max(r.padBoostTimer || 0, 1.05);
+      r.nitro = Math.min(100, (r.nitro || 0) + 18);
+      r.halfPipePumpTimer = 0.65;
+      r.speed = Math.max(r.speed, 76 * (r.stats?.topSpeedMult || 1));
+      if (isLocalHumanRacer(r)) {
+        sound.playBoostBlast(true);
+        addCameraShake(r, 0.32);
+        spawnComicBubble('PIPE LIP BOOST!', r.worldPos, 'boost', 1.12);
+        setCaption('HALF-PIPE AIR', 'LIP BOOST +18% NITRO!', 2.0);
+      }
+    }
   }
 }
 
@@ -785,12 +802,13 @@ function pollGamepadControls(padIdx, baseKeys, racer) {
 
   const axX = Math.abs(gp.axes[0] || 0) > 0.18 ? gp.axes[0] : 0;
   const btn = (idx) => Boolean(gp.buttons[idx] && (gp.buttons[idx].pressed || gp.buttons[idx].value > 0.35));
-  const gas = btn(0) || btn(7) || btn(12);
-  const brake = btn(1) || btn(6) || btn(13);
-  const drift = btn(5) || btn(4);
-  const nitro = btn(2) || btn(3);
-  const itemNow = btn(4) || btn(8);
-  const abilNow = btn(3) || btn(9);
+  // Non-overlapping standard gamepad bindings (matches original layout)
+  const gas = btn(7) || btn(0) || btn(12);
+  const brake = btn(6) || btn(13);
+  const drift = btn(5) || btn(1);
+  const nitro = btn(2);
+  const itemNow = btn(3);
+  const abilNow = btn(4);
 
   const prev = state.gpPrevButtons[padIdx] || (state.gpPrevButtons[padIdx] = { item: false, ability: false, hop: false });
   if (state.gameState === 'racing' && racer && !racer.finished) {
@@ -931,6 +949,7 @@ dom.p2GarageTabsEl?.querySelectorAll('button[data-slot]').forEach((btn) => {
     if (btn.disabled) return;
     sound.init();
     state.garageActiveSlot = Number(btn.dataset.slot);
+    positionGarageShowroom();
     const activeIdx = state.garageActiveSlot === 1 ? state.selectedCarIdxP2 : state.selectedCarIdx;
     state.selectedCarTierTab = CAR_SCHEMES[activeIdx]?.tier || 0;
     renderCarPicker();
@@ -1025,39 +1044,51 @@ dom.superAbilityBtnEl?.addEventListener('click', (e) => {
   if (primary && !primary.finished && primary.abilityType) activateSuperAbility(primary);
 });
 
-// Admin Toolbar Bindings
-document.getElementById('admin-race-btn')?.addEventListener('click', () => {
+// Admin Toolbar Bindings (blur controls immediately so keyboard driving stays active!)
+dom.adminTrackSelectEl?.addEventListener('change', (e) => {
+  e.currentTarget.blur();
+});
+document.getElementById('admin-race-btn')?.addEventListener('click', (e) => {
+  e.currentTarget.blur();
   if (!state.adminMode || state.mpMode === 'online2p') return;
   loadCourse(Number(dom.adminTrackSelectEl.value) || 0);
   state.gpSession.active = false;
   resetRace(false);
 });
-dom.adminCarSelectEl?.addEventListener('change', () => {
+dom.adminCarSelectEl?.addEventListener('change', (e) => {
+  e.currentTarget.blur();
   if (!state.adminMode || state.mpMode === 'online2p') return;
   selectPlayerCarScheme(Number(dom.adminCarSelectEl.value) || 0, true, 0);
 });
-document.getElementById('admin-full-q')?.addEventListener('click', () => {
+document.getElementById('admin-full-q')?.addEventListener('click', (e) => {
+  e.currentTarget.blur();
   if (!state.adminMode || state.mpMode === 'online2p') return;
   const r = getLocalPrimaryRacer();
   if (r) r.superCharge = 100;
 });
-document.getElementById('admin-full-nitro')?.addEventListener('click', () => {
+document.getElementById('admin-full-nitro')?.addEventListener('click', (e) => {
+  e.currentTarget.blur();
   if (!state.adminMode || state.mpMode === 'online2p') return;
   const r = getLocalPrimaryRacer();
   if (r) r.nitro = 100;
 });
-document.getElementById('admin-lap3')?.addEventListener('click', () => {
+document.getElementById('admin-lap3')?.addEventListener('click', (e) => {
+  e.currentTarget.blur();
   if (!state.adminMode || state.mpMode === 'online2p' || state.gameState !== 'racing') return;
   const r = getLocalPrimaryRacer();
   if (r) { r.lap = 3; r.totalProgress = Math.max(r.totalProgress, 2.85); }
 });
-document.getElementById('admin-win')?.addEventListener('click', () => {
+document.getElementById('admin-win')?.addEventListener('click', (e) => {
+  e.currentTarget.blur();
   if (!state.adminMode || state.mpMode === 'online2p' || state.gameState !== 'racing') return;
   const r = getLocalPrimaryRacer();
   if (r) { r.lap = 3; r.totalProgress = 3.5; r.finished = true; r.finishTime = state.raceElapsed; }
   showFinishScreen(getSortedRacers);
 });
-document.getElementById('admin-exit')?.addEventListener('click', () => setAdminMode(false));
+document.getElementById('admin-exit')?.addEventListener('click', (e) => {
+  e.currentTarget.blur();
+  setAdminMode(false);
+});
 
 const resetSaveBtn = document.getElementById('btn-reset-save');
 resetSaveBtn?.addEventListener('click', () => handleResetSaveClick(resetSaveBtn));
@@ -1134,10 +1165,6 @@ window.addEventListener('keydown', (e) => {
   }
   if (code === 'KeyM') { toggleMute(); return; }
   if (code === 'KeyN') { toggleMusic(); return; }
-  if (code === 'KeyR' && (state.gameState === 'racing' || state.gameState === 'paused')) {
-    triggerSafeRestart();
-    return;
-  }
 
   if (state.gameState === 'racing' && !wasDown) {
     const primary = getLocalPrimaryRacer();
@@ -1173,6 +1200,7 @@ function handleResize() {
   composer.setSize(w, h);
   resizeSpeedLinesCanvas(w, h);
   updateCameraAspects();
+  _pauseFrameRendered = false;
 }
 window.addEventListener('resize', handleResize);
 if (canvas) {
@@ -1228,9 +1256,9 @@ function animate() {
 
   state.totalTime += dt;
 
-  // Animate ambient world props (boost pad chevron scroll, globes, portals, searchlights, water, black holes)
+  // Animate ambient world props (boost pad chevron scroll, globes, portals, searchlights, water)
   const animTime = state.gameState === 'racing' ? state.raceElapsed : state.totalTime;
-  boostPadTexture.offset.y -= dt * 1.45 * state.trackDir;
+  boostPadTexture.offset.y -= dt * 1.45;
 
   if (state.driftBubbleCooldown > 0) state.driftBubbleCooldown = Math.max(0, state.driftBubbleCooldown - dt);
   if (state.boostBubbleCooldown > 0) state.boostBubbleCooldown = Math.max(0, state.boostBubbleCooldown - dt);
@@ -1247,18 +1275,58 @@ function animate() {
     wt.tex.offset.y -= dt * 1.45;
     wt.tex.offset.x -= dt * 0.38 * wt.dir;
   }
-  for (const bh of state.courseFeatures.blackHoles) {
-    if (bh.diskPivot) bh.diskPivot.rotation.z += dt * 1.65;
-    if (bh.lensRing) bh.lensRing.rotation.z -= dt * 0.9;
-    if (bh.lensHalo) bh.lensHalo.rotation.z += dt * 0.55;
+  // Animate ambient spectacle outside racing (during racing, updateCourseFeatures handles these once!)
+  if (state.gameState !== 'racing') {
+    for (const bh of state.courseFeatures.blackHoles) {
+      if (bh.diskPivot) bh.diskPivot.rotation.y += dt * 1.25;
+      if (bh.lensRing) bh.lensRing.rotation.z -= dt * 0.75;
+      if (bh.lensHalo) bh.lensHalo.rotation.x += dt * 0.55;
+    }
+    for (const gp of state.courseFeatures.glideLaunchPads) {
+      gp.arrows.forEach((a) => {
+        const cycle = ((animTime * 1.55 + a.idx * 0.333) % 1);
+        a.mesh.position.y = 1.2 + cycle * 6.4;
+        const fade = Math.sin(cycle * Math.PI);
+        a.mat.opacity = 0.22 + fade * 0.78;
+        const sc = 0.88 + fade * 0.24;
+        a.mesh.scale.set(sc, sc, 1);
+      });
+    }
+    for (const bf of state.courseFeatures.battleFighters) {
+      const ang = animTime * bf.speed + bf.phase;
+      const bob = bf.bobAmp || 14;
+      const x = bf.cx + Math.cos(ang) * bf.rx;
+      const z = bf.cz + Math.sin(ang) * bf.rz;
+      const y = bf.cy + Math.sin(ang * 2) * bob;
+      const nx = bf.cx + Math.cos(ang + 0.08 * Math.sign(bf.speed)) * bf.rx;
+      const nz = bf.cz + Math.sin(ang + 0.08 * Math.sign(bf.speed)) * bf.rz;
+      const ny = bf.cy + Math.sin((ang + 0.08 * Math.sign(bf.speed)) * 2) * bob;
+      bf.group.position.set(x, y, z);
+      bf.group.lookAt(nx, ny, nz);
+    }
+    for (const bl of state.courseFeatures.battleLasers) {
+      const frac = ((animTime * bl.speed + bl.phase) % 1 + 1) % 1;
+      bl.mesh.position.lerpVectors(bl.start, bl.end, frac);
+    }
   }
 
   if (state.gameState === 'menu') {
-    // Showcase cars idling cleanly on starting grid
-    for (const r of state.racers) {
-      updateRacerTransform(r, dt);
+    if (state.menuStep === 'car') {
+      // Hold showcase car centered cleanly for the 3D Garage turntable
+      for (const r of state.racers) {
+        updateRacerTransform(r, dt);
+      }
+    } else {
+      // Gentle attract-mode cruise on Welcome & Event Select screens
+      const isSeg = Boolean(state.currentCourse?.segments && state.currentCourse.segments.length > 1);
+      const cruiseDu = (24 / Math.max(100, state.TRACK_LENGTH)) * dt;
+      for (const r of state.racers) {
+        r.speed = 24;
+        if (!isSeg) r.u = (r.u + cruiseDu) % 1;
+        updateRacerTransform(r, dt);
+      }
+      resolveCarCollisions(true);
     }
-    resolveCarCollisions(true);
     updateCamera(dt, state.totalTime);
     drawSpeedLines(0, state.totalTime, 0);
     sound.updateContinuous(0, false, false, false);

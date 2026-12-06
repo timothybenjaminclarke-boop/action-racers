@@ -39,16 +39,32 @@ export function loadProgress(courses, grandPrixs, carSchemes, storage) {
       : [];
 
     const wonCars = {};
-    if (parsed.wonCars && typeof parsed.wonCars === 'object' && !Array.isArray(parsed.wonCars)) {
+    if (Array.isArray(parsed.wonCars)) {
+      // Backwards compatibility with legacy v2 saves that stored wonCars as an array of car IDs
+      for (const carId of parsed.wonCars) {
+        if (typeof carId === 'string' && validCarIds.has(carId)) wonCars[carId] = true;
+      }
+    } else if (parsed.wonCars && typeof parsed.wonCars === 'object') {
       for (const [carId, flag] of Object.entries(parsed.wonCars)) {
         if (validCarIds.has(carId) && flag) wonCars[carId] = true;
       }
     }
 
     const maxGpIndex = Math.max(0, grandPrixs.length - 1);
+    const rawGp = parsed.unlockedGpMax !== undefined ? parsed.unlockedGpMax : parsed.unlockedGp;
+    const rawTier = parsed.unlockedCarTierMax !== undefined ? parsed.unlockedCarTierMax : parsed.unlockedCarTier;
+    let unlockedGpMax = Math.max(0, Math.min(maxGpIndex, Number(rawGp) || 0));
+    let unlockedCarTierMax = Math.max(0, Math.min(4, Number(rawTier) || 0));
+    if (wonGps.includes('cosmic')) {
+      unlockedGpMax = Math.max(unlockedGpMax, Math.min(3, maxGpIndex));
+      unlockedCarTierMax = Math.max(unlockedCarTierMax, 3);
+    }
+    if (grandPrixs.length > 0 && grandPrixs.every((g) => wonGps.includes(g.id))) {
+      unlockedCarTierMax = 4;
+    }
     return {
-      unlockedGpMax: Math.max(0, Math.min(maxGpIndex, Number(parsed.unlockedGpMax) || 0)),
-      unlockedCarTierMax: Math.max(0, Math.min(4, Number(parsed.unlockedCarTierMax) || 0)),
+      unlockedGpMax,
+      unlockedCarTierMax,
       wonGps,
       wonCars,
     };

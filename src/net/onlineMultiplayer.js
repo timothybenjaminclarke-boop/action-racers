@@ -207,7 +207,7 @@ export function applyRemoteRacerSnapshot(r, rawSnap, dt) {
     r.visual.root.position.copy(r.worldPos);
     r.visual.root.quaternion.copy(makeTrackQuaternion(jf, _tmpQ));
   } else if (r.onShortcut && state.shortcutTracks[r.activeShortcutIdx]) {
-    const sf = sampleShortcutFrame(r.scU, 1, r.activeShortcutIdx);
+    const sf = sampleShortcutFrame(r.scU, r.dir || 1, r.activeShortcutIdx);
     r.worldPos.copy(sf.pos).addScaledVector(sf.right, r.scLat).addScaledVector(sf.up, 0.25 + r.hopHeight);
     r.visual.root.position.copy(r.worldPos);
     r.visual.root.quaternion.copy(makeTrackQuaternion(sf, _tmpQ));
@@ -284,7 +284,6 @@ export function handleOnlineData(rawMsg) {
   }
 
   if (msg.type === 'startRace' && state.online.role === 'guest') {
-    if (state.gameState !== 'menu' && state.gameState !== 'finished') return;
     if (!validateIntInRange(msg.courseIdx, 0, COURSES.length - 1)) return;
     if (typeof msg.raceSeq !== 'number' || !Number.isInteger(msg.raceSeq) || msg.raceSeq <= state.online.raceSeq) return;
     if (isEventRateLimited('startRace', 1000)) return;
@@ -389,6 +388,7 @@ export function handleOnlineData(rawMsg) {
       if (isEventRateLimited(`pu_${msg.racerIdx}`, 1500)) return;
       const pDef = POWERUPS.find((p) => p.id === msg.powerId);
       if (!pDef) return;
+      r.rouletteTimer = 0;
       r.heldPowerup = pDef;
       hooks.activatePowerup?.(r, true);
     } else if (kind === 'ability') {
@@ -678,6 +678,7 @@ export function setMultiplayerMode(mode) {
   if (dom.tabMpLocal2pEl) dom.tabMpLocal2pEl.setAttribute('aria-pressed', String(mode === 'local2p'));
   if (dom.tabMpOnline2pEl) dom.tabMpOnline2pEl.setAttribute('aria-pressed', String(mode === 'online2p'));
   if (dom.onlineLobbyBoxEl) dom.onlineLobbyBoxEl.hidden = (mode !== 'online2p');
+  hooks.assignRivalCarsForEvent?.();
   hooks.syncDerivedKeys?.();
   hooks.syncP2GarageTabsUI?.();
   hooks.updateStartButtonLabel?.();

@@ -28,6 +28,7 @@ import {
   ordinal,
   formatTime,
   setCaption,
+  updateDirectionHUD,
   updateGpHUD,
   updatePowerupHUD,
 } from './hud.js';
@@ -47,13 +48,15 @@ export function getActiveDifficultyScale() {
 }
 
 export function assignRivalCarsForEvent() {
-  const playerScheme = CAR_SCHEMES[state.selectedCarIdx] || CAR_SCHEMES[0];
-  applyCarLivery(state.racers[0], playerScheme);
-
   const p2IsHuman = isLocal2P() || state.mpMode === 'online2p';
+  const playerScheme = CAR_SCHEMES[state.selectedCarIdx] || CAR_SCHEMES[0];
+  applyCarLivery(state.racers[0], playerScheme, !p2IsHuman);
+  if (p2IsHuman) state.racers[0].name = `${playerScheme.name} (P1)`;
+
   const p2Scheme = p2IsHuman ? (CAR_SCHEMES[state.selectedCarIdxP2] || CAR_SCHEMES[1]) : null;
   if (p2Scheme) {
-    applyCarLivery(state.racers[1], p2Scheme);
+    applyCarLivery(state.racers[1], p2Scheme, false);
+    state.racers[1].name = `${p2Scheme.name} (P2)`;
   }
 
   let targetTier = playerScheme.tier;
@@ -234,6 +237,13 @@ export function renderCarPicker() {
   dom.carPickerEl.innerHTML = '';
 
   const activeIdx = state.garageActiveSlot === 1 ? state.selectedCarIdxP2 : state.selectedCarIdx;
+  const makePips = (val) => {
+    let html = '';
+    for (let p = 1; p <= 6; p++) {
+      html += `<span class="stat-pip${p <= val ? ' filled' : ''}"></span>`;
+    }
+    return html;
+  };
 
   CAR_SCHEMES.forEach((scheme, idx) => {
     if (scheme.tier !== state.selectedCarTierTab) return;
@@ -241,32 +251,40 @@ export function renderCarPicker() {
     const won = Boolean(state.progress.wonCars[scheme.id]);
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'car-card' + (scheme.tier === 4 ? ' super-card' : '') + (!unlocked ? ' locked' : '');
+    btn.className = 'car-card' + (scheme.isSuperCar ? ' super-card' : '') + (!unlocked ? ' locked' : '');
     btn.dataset.carIdx = String(idx);
-    btn.setAttribute('aria-pressed', String(idx === activeIdx));
+    btn.setAttribute('aria-pressed', String(unlocked && idx === activeIdx));
     btn.disabled = !unlocked;
 
-    const pips = (n) => '■'.repeat(Math.min(6, n)) + '□'.repeat(Math.max(0, 6 - n));
+    const sw = scheme.swatches || [
+      `#${scheme.livery.body.toString(16).padStart(6, '0')}`,
+      `#${scheme.livery.accent.toString(16).padStart(6, '0')}`,
+      `#${scheme.livery.neon.toString(16).padStart(6, '0')}`,
+    ];
     const lockTag = !unlocked
       ? `<span class="car-lock-tag">🔒 ${getCarUnlockReason(state.progress, CAR_SCHEMES, scheme)}</span>`
-      : (won ? '<span class="car-won-badge">★ WON</span>' : '');
+      : '';
+    const wonBadge = won ? '<span class="car-won-badge">★ WON</span>' : '';
     const abTag = scheme.abilityType
-      ? `<span class="car-ability-tag">${scheme.abilityIcon || '✦'} ${scheme.abilityName || 'SPECIAL'}</span>`
+      ? `<span class="car-ability-tag">${scheme.abilityIcon || '✦'} ${scheme.abilityName || 'SPECIAL'}${scheme.abilityDesc ? `: ${scheme.abilityDesc}` : ''}</span>`
       : '';
 
     btn.innerHTML = `
-      <span class="car-card-top">
-        <span class="car-swatch" style="background:#${scheme.livery.body.toString(16).padStart(6, '0')}; border-color:#${scheme.livery.neon.toString(16).padStart(6, '0')};"></span>
-        <span class="car-card-name">${scheme.name}</span>
+      <span class="car-swatch" aria-hidden="true">
+        <span style="background:${sw[0]}"></span>
+        <span style="background:${sw[1]}"></span>
+        <span style="background:${sw[2]}"></span>
       </span>
-      <span class="car-card-stats">
-        <span class="car-stat-row"><span>SPD</span><span>${pips(scheme.pips.spd)}</span></span>
-        <span class="car-stat-row"><span>ACC</span><span>${pips(scheme.pips.acc)}</span></span>
-        <span class="car-stat-row"><span>HND</span><span>${pips(scheme.pips.hnd)}</span></span>
-        <span class="car-stat-row"><span>DRF</span><span>${pips(scheme.pips.drf)}</span></span>
-      </span>
+      <span class="car-card-name">${scheme.name}${wonBadge}</span>
+      ${scheme.role ? `<span class="car-card-role">${scheme.role}</span>` : ''}
       ${abTag}
       ${lockTag}
+      <span class="stat-rows">
+        <span class="stat-row"><span>SPEED</span><span class="stat-pips">${makePips(scheme.pips.spd)}</span></span>
+        <span class="stat-row"><span>ACCEL</span><span class="stat-pips">${makePips(scheme.pips.acc)}</span></span>
+        <span class="stat-row"><span>HANDLE</span><span class="stat-pips">${makePips(scheme.pips.hnd)}</span></span>
+        <span class="stat-row"><span>DRIFT</span><span class="stat-pips">${makePips(scheme.pips.drf)}</span></span>
+      </span>
     `;
 
     btn.addEventListener('click', () => {
@@ -285,21 +303,28 @@ export function renderCarPicker() {
 export function selectPlayerCarScheme(idx, playChime = false, slotOverride = null) {
   const scheme = CAR_SCHEMES[idx];
   if (!scheme) return;
+  const p2IsHuman = isLocal2P() || state.mpMode === 'online2p';
   const slot = slotOverride !== null ? slotOverride : state.garageActiveSlot;
   if (slot === 1) {
     state.selectedCarIdxP2 = idx;
-    applyCarLivery(state.racers[1], scheme);
+    if (state.garageActiveSlot === 1) state.selectedCarTierTab = scheme.tier;
+    applyCarLivery(state.racers[1], scheme, false);
+    state.racers[1].name = `${scheme.name} (P2)`;
     if (isOnline2P() && state.online.role === 'guest') {
       sendOnlineMsg({ type: 'p2Car', carIdx: idx });
     }
   } else {
     state.selectedCarIdx = idx;
-    applyCarLivery(state.racers[0], scheme);
+    if (state.garageActiveSlot === 0 || slotOverride === 0) state.selectedCarTierTab = scheme.tier;
+    applyCarLivery(state.racers[0], scheme, !p2IsHuman);
+    if (p2IsHuman) state.racers[0].name = `${scheme.name} (P1)`;
+    if (dom.adminCarSelectEl) dom.adminCarSelectEl.value = String(idx);
     if (isOnline2P() && state.online.role === 'host') {
       sendOnlineLobbyState();
     }
   }
   assignRivalCarsForEvent();
+  updatePowerupHUD();
   if (playChime) {
     sound.init();
     sound.playTone(660, 0.09, 'triangle', 0.11);
@@ -335,6 +360,27 @@ export function updateStartButtonLabel() {
   }
 }
 
+export function positionGarageShowroom() {
+  const showRacer = (state.garageActiveSlot === 1 && state.racers[1]) ? state.racers[1] : state.racers[0];
+  const baseU = (state.currentCourse && state.currentCourse.finishU) ? state.currentCourse.finishU : 0.012;
+  if (showRacer) {
+    showRacer.u = baseU;
+    showRacer.lat = 0;
+    showRacer.relYaw = 0;
+    showRacer.steerAngle = 0;
+    showRacer.driftSlip = 0;
+    showRacer.speed = 0;
+  }
+  let rivalOffset = 1;
+  for (const r of state.racers) {
+    if (r === showRacer) continue;
+    r.u = (baseU + rivalOffset * 0.09) % 1;
+    r.lat = rivalOffset % 2 === 0 ? -4.5 : 4.5;
+    r.speed = 0;
+    rivalOffset++;
+  }
+}
+
 export function setMenuStep(step, preferredTierTab = null) {
   state.menuStep = step;
   dom.stepWelcomeEl.hidden = step !== 'welcome';
@@ -351,6 +397,8 @@ export function setMenuStep(step, preferredTierTab = null) {
     document.getElementById('cover-title')?.focus();
   } else if (step === 'car') {
     state.garageActiveSlot = (state.mpMode === 'online2p' && state.online.role === 'guest') ? 1 : 0;
+    assignRivalCarsForEvent();
+    positionGarageShowroom();
     const currentIdx = state.garageActiveSlot === 1 ? state.selectedCarIdxP2 : state.selectedCarIdx;
     state.selectedCarTierTab = preferredTierTab !== null
       ? preferredTierTab
@@ -369,9 +417,47 @@ export function openMainMenu(step = 'map', preferredTierTab = null) {
   state.gpSession.active = false;
   state.splitFinishGraceTimer = 0;
   state.localSoloRacerIdx = 0;
+  state.trackDir = 1;
   sound.stopMusic();
   clearTransientRaceFX();
   hooks.clearAllInputs?.();
+
+  // Clear transient race/airborne/shortcut/reverse-lap states so cars never stay stuck off-track in Garage
+  for (const r of state.racers) {
+    r.dir = 1;
+    r.riftFlipTimer = 0;
+    r.riftFlipOrbitAngle = 0;
+    r.recoveryState = 'none';
+    r.recoveryTimer = 0;
+    r.onShortcut = false;
+    r.activeJumpDeckIdx = -1;
+    r.grappleActive = false;
+    r.activeGrappleAnchor = null;
+    r.glideTimer = 0;
+    r.gliderActive = false;
+    r.shieldTimer = 0;
+    r.frozenTimer = 0;
+    r.spinTimer = 0;
+    r.spinAngle = 0;
+    r.phantomTimer = 0;
+    r.superOverdriveTimer = 0;
+    r.hopTimer = 0;
+    r.hopHeight = 0;
+    if (r.visual) {
+      r.visual.root.visible = true;
+      if (r.visual.gliderWings) r.visual.gliderWings.visible = false;
+      if (r.visual.shieldMesh) r.visual.shieldMesh.visible = false;
+      if (r.visual.iceBlockMesh) r.visual.iceBlockMesh.visible = false;
+      if (r.visual.dizzyRing) r.visual.dizzyRing.visible = false;
+    }
+  }
+  if (state.rescueDrone) state.rescueDrone.group.visible = false;
+  if (state.rescueDroneP2) state.rescueDroneP2.group.visible = false;
+  if (state.courseFeatures.grappleBeamMesh) state.courseFeatures.grappleBeamMesh.visible = false;
+  if (state.courseFeatures.grappleBeamMeshP2) state.courseFeatures.grappleBeamMeshP2.visible = false;
+  state.boostPadMeshes.forEach((pm) => { pm.rotation.y = Math.PI; });
+  updateDirectionHUD(1);
+  updateGpHUD();
 
   dom.hudEl.classList.add('hidden');
   dom.hudEl.classList.remove('split-mode');
@@ -434,6 +520,16 @@ export function showFinishScreen(getSortedRacersFn) {
     tr.appendChild(td);
   };
 
+  const timeColTh = document.querySelector('#results-head-row th:nth-child(3)');
+  const formatRacerGapOrTime = (r) => {
+    if (r.finished) return formatTime(r.finishTime);
+    if (primary.finished) {
+      const gap = Math.max(0.1, (primary.totalProgress - r.totalProgress) * 18);
+      return `+${gap.toFixed(2)}s`;
+    }
+    return 'DNF';
+  };
+
   if (state.gpSession.active) {
     const gp = GRAND_PRIXS[state.gpSession.gpIdx];
     const racePtsMap = {};
@@ -444,20 +540,34 @@ export function showFinishScreen(getSortedRacersFn) {
     });
 
     const isCupOver = state.gpSession.raceIdx >= 3;
-    const cupSorted = [...state.racers].sort((a, b) => (state.gpSession.points[b.id] || 0) - (state.gpSession.points[a.id] || 0));
+    const cupSorted = [...state.racers].sort((a, b) => {
+      const diff = (state.gpSession.points[b.id] || 0) - (state.gpSession.points[a.id] || 0);
+      return diff !== 0 ? diff : (sorted.indexOf(a) - sorted.indexOf(b));
+    });
     const cupRank = cupSorted.indexOf(primary) + 1;
 
     dom.finishGpLogoEl.hidden = false;
+    dom.finishGpLogoEl.style.background = gp.logoBg || '#090d1e';
     dom.finishGpLogoEl.innerHTML = gp.logoSvg;
     dom.thPtsEl.hidden = false;
     dom.thTotalEl.hidden = false;
 
     if (isCupOver) {
+      if (timeColTh) timeColTh.textContent = 'R4';
       kickerEl.textContent = `${gp.name} COMPLETE`;
       titleEl.textContent = cupRank === 1 ? '★ CUP CHAMPION! ★' : `${ordinal(cupRank)} IN CUP!`;
       subEl.textContent = `TOTAL: ${state.gpSession.points[primary.id] || 0} PTS`;
 
       if (cupRank === 1 && !state.adminMode && !state.sessionTaintedByAdmin) {
+        // Also award car win for winning the Grand Prix Cup overall
+        const hadCarWin = Boolean(state.progress.wonCars[primaryCarScheme.id]);
+        const carMsg = recordCarWin(state.progress, CAR_SCHEMES, primaryCarScheme.id, {
+          adminMode: state.adminMode,
+          sessionTaintedByAdmin: state.sessionTaintedByAdmin,
+        });
+        if (!hadCarWin && state.progress.wonCars[primaryCarScheme.id]) progressDirty = true;
+        if (carMsg) unlockMessages.push(carMsg);
+
         const alreadyWon = state.progress.wonGps.includes(gp.id);
         if (!alreadyWon) {
           state.progress.wonGps.push(gp.id);
@@ -469,6 +579,10 @@ export function showFinishScreen(getSortedRacersFn) {
         }
         if (gp.unlocksCarTier !== null && gp.unlocksCarTier > state.progress.unlockedCarTierMax) {
           state.progress.unlockedCarTierMax = gp.unlocksCarTier;
+          progressDirty = true;
+        }
+        if (GRAND_PRIXS.every((g) => state.progress.wonGps.includes(g.id)) && state.progress.unlockedCarTierMax < 4) {
+          state.progress.unlockedCarTierMax = 4;
           progressDirty = true;
         }
         if (!alreadyWon && gp.unlockText) unlockMessages.push(gp.unlockText);
@@ -488,19 +602,20 @@ export function showFinishScreen(getSortedRacersFn) {
       });
 
       const nextGpIdx = gp.unlocksGp;
-      if (state.progress.wonGps.length >= 4 && !state.adminMode) {
-        dom.btnNextCourseEl.textContent = '★ SUPER GARAGE ►';
-        dom.btnNextCourseEl.dataset.action = 'open-super-garage';
-      } else if (nextGpIdx !== null && isGpUnlocked(state.progress, nextGpIdx, state.adminMode)) {
+      if (cupRank === 1 && nextGpIdx !== null && isGpUnlocked(state.progress, nextGpIdx, state.adminMode)) {
         dom.btnNextCourseEl.textContent = `${GRAND_PRIXS[nextGpIdx].name} ►`;
         dom.btnNextCourseEl.dataset.action = 'next-gp';
         dom.btnNextCourseEl.dataset.gpIdx = String(nextGpIdx);
+      } else if (cupRank === 1 && nextGpIdx === null && state.progress.wonGps.length >= GRAND_PRIXS.length && !state.adminMode) {
+        dom.btnNextCourseEl.textContent = '★ SUPER GARAGE ►';
+        dom.btnNextCourseEl.dataset.action = 'open-super-garage';
       } else {
         dom.btnNextCourseEl.textContent = 'REPLAY CUP ►';
         dom.btnNextCourseEl.dataset.action = 'replay-gp';
       }
       playAgainBtn.hidden = true;
     } else {
+      if (timeColTh) timeColTh.textContent = 'TIME';
       kickerEl.textContent = `${gp.name} • RACE ${state.gpSession.raceIdx + 1}/4`;
       titleEl.textContent = primaryRank === 1 ? '1ST PLACE!' : `${ordinal(primaryRank)} PLACE`;
       subEl.textContent = state.currentCourse.name;
@@ -509,10 +624,9 @@ export function showFinishScreen(getSortedRacersFn) {
         const tr = document.createElement('tr');
         if (r === state.racers[0]) tr.className = 'is-player';
         else if (r === state.racers[1] && isAnyHumanRacer(r)) tr.className = 'is-player2';
-        const timeStr = r.finished ? formatTime(r.finishTime) : 'DNF';
         appendCell(tr, ordinal(idx + 1));
         appendCell(tr, r.name);
-        appendCell(tr, timeStr);
+        appendCell(tr, formatRacerGapOrTime(r));
         appendCell(tr, `+${racePtsMap[r.id]}`);
         appendCell(tr, String(state.gpSession.points[r.id] || 0), true);
         tbody.appendChild(tr);
@@ -521,9 +635,11 @@ export function showFinishScreen(getSortedRacersFn) {
       const nextCourse = COURSES[gp.courseIndices[state.gpSession.raceIdx + 1]];
       dom.btnNextCourseEl.textContent = `NEXT: ${nextCourse.shortName} ►`;
       dom.btnNextCourseEl.dataset.action = 'next-gp-race';
-      playAgainBtn.hidden = false;
+      // Hide REPLAY during Grand Prix so players cannot re-farm GP points for the same race
+      playAgainBtn.hidden = true;
     }
   } else {
+    if (timeColTh) timeColTh.textContent = 'TIME';
     dom.finishGpLogoEl.hidden = true;
     dom.thPtsEl.hidden = true;
     dom.thTotalEl.hidden = true;
@@ -537,10 +653,9 @@ export function showFinishScreen(getSortedRacersFn) {
       const tr = document.createElement('tr');
       if (r === state.racers[0]) tr.className = 'is-player';
       else if (r === state.racers[1] && isAnyHumanRacer(r)) tr.className = 'is-player2';
-      const timeStr = r.finished ? formatTime(r.finishTime) : 'DNF';
       appendCell(tr, ordinal(idx + 1));
       appendCell(tr, r.name);
-      appendCell(tr, timeStr);
+      appendCell(tr, formatRacerGapOrTime(r));
       tbody.appendChild(tr);
     });
 

@@ -4,7 +4,7 @@ import { POWERUPS } from '../data/powerups.js';
 import { state, isLocal2P, getLocalPrimaryRacer } from '../state/gameState.js';
 import { dom } from './dom.js';
 import { sound } from '../audio/ComicSoundEngine.js';
-import { getHalfPipeProfile } from '../track/trackEngine.js';
+import { getHalfPipeProfile, getCoursePhysics } from '../track/trackEngine.js';
 import { drawMinimap } from './minimap.js';
 
 // Debounced SR announcer (60-80ms delay avoids VoiceOver/NVDA coalescing)
@@ -341,9 +341,11 @@ export function updateHUD(dt, getSortedRacersFn) {
   // Signature Track Mechanic HUD (fixed: reads `primary`, not hardcoded `player`, and skips when hidden in split mode!)
   if (!split && state.currentCourse && dom.trackMechPillEl) {
     const c = state.currentCourse;
+    const physNow = getCoursePhysics(c, primary.u, primary);
     let label = '';
     let val = '';
     let hot = false;
+    let warn = false;
     let barFrac = -1;
 
     if (c.id === 'metropolis') {
@@ -365,15 +367,16 @@ export function updateHUD(dt, getSortedRacersFn) {
       label = '💨 CANYON WIND';
       let activeWind = 0;
       for (const wz of state.courseFeatures.windZones) {
-        if (primary.u >= wz.start && primary.u <= wz.end) { activeWind = wz.currentForce || wz.dir || 0; break; }
+        if (primary.u >= wz.start && primary.u <= wz.end) { activeWind = wz.currentForce || wz.dirSign || 0; break; }
       }
       val = Math.abs(activeWind) > 0.4 ? (activeWind > 0 ? 'CROSSWIND ►' : '◄ CROSSWIND') : 'CLEAR AIR';
-      hot = Math.abs(activeWind) > 0.4;
+      warn = Math.abs(activeWind) > 0.4;
     } else if (c.id === 'space') {
-      label = '🌀 WARPWAY';
-      const seg = Math.floor((((primary.u % 1) + 1) % 1) * 4) + 1;
-      val = `STREET ${seg}/4`;
-      hot = true;
+      label = '🌀 GRAVITY';
+      const inverted = physNow.zoneTag === 'UPSIDE DOWN';
+      val = inverted ? 'UPSIDE DOWN' : 'UPRIGHT';
+      warn = inverted;
+      hot = !inverted;
     } else if (c.id === 'gotham') {
       label = '🦇 BAT-GRAPPLE';
       val = primary.grappleActive ? 'SWINGING!' : 'DRIFT CORNERS';
@@ -411,8 +414,9 @@ export function updateHUD(dt, getSortedRacersFn) {
       barFrac = Math.min(1, (primary.glideTimer || 0) / 3.2);
     } else if (c.id === 'blackhole') {
       label = '🕳 SINGULARITY';
-      val = primary.blackHoleWarnTimer > 0 ? 'GRAVITY PULL!' : 'SLINGSHOT';
-      hot = primary.blackHoleWarnTimer > 0;
+      const dilated = physNow.zoneTag === 'TIME DILATION';
+      val = dilated ? 'TIME DILATION' : 'SLINGSHOT';
+      warn = dilated;
     } else if (c.id === 'asteroids') {
       label = '☄ APEX DRIFT';
       val = primary.apexDriftBonusTimer > 0 ? 'SLALOM BOOST!' : 'DRIFT PLANETS';
@@ -429,7 +433,11 @@ export function updateHUD(dt, getSortedRacersFn) {
 
     setText('tm_lbl', dom.trackMechLabelEl, label);
     setText('tm_val', dom.trackMechValEl, val);
-    setClass('tm_cls', dom.trackMechPillEl, hot ? 'track-mech-pill boost' : 'track-mech-pill');
+    setClass(
+      'tm_cls',
+      dom.trackMechPillEl,
+      warn ? 'track-mech-pill warn' : (hot ? 'track-mech-pill boost' : 'track-mech-pill')
+    );
     if (barFrac >= 0) {
       if (dom.trackMechBarEl.hidden) dom.trackMechBarEl.hidden = false;
       setScaleX('tm_bar', dom.trackMechFillEl, barFrac);

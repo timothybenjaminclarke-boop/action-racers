@@ -74,4 +74,23 @@ describe('Progression Persistence, Real CAR_SCHEMES tierSlot & Privacy-Mode Safe
     expect(isCarUnlocked(prog, CAR_SCHEMES, car2, false)).toBe(false);
     expect(saveProgress(prog, { storage })).toBe(true);
   });
+
+  it('migrates legacy v2 saves (unlockedGp, unlockedCarTier, array wonCars) without losing unlocks', () => {
+    const legacyStorage = makeMemoryStorage({
+      actionRacersProgress_v2: JSON.stringify({
+        unlockedGp: 2,
+        unlockedCarTier: 2,
+        wonGps: ['justice', 'titan'],
+        wonCars: ['comet', 'gotham', 'streak', 'bogus_car'],
+      }),
+    });
+    const migrated = loadProgress(COURSES, GRAND_PRIXS, CAR_SCHEMES, legacyStorage);
+    expect(migrated.unlockedGpMax).toBe(2);
+    expect(migrated.unlockedCarTierMax).toBe(2);
+    expect(migrated.wonGps).toEqual(['justice', 'titan']);
+    expect(migrated.wonCars).toEqual({ comet: true, gotham: true, streak: true });
+    expect(isCarUnlocked(migrated, CAR_SCHEMES, CAR_SCHEMES[1], false)).toBe(true);
+    expect(isCarUnlocked(migrated, CAR_SCHEMES, CAR_SCHEMES[2], false)).toBe(true);
+    expect(isCarUnlocked(migrated, CAR_SCHEMES, CAR_SCHEMES[3], false)).toBe(true);
+  });
 });

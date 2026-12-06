@@ -4,21 +4,35 @@ import { dom } from '../ui/dom.js';
 import { camera, cameraP2 } from '../rendering/scene.js';
 import {
   worldUp,
+  sampleTrack,
   sampleDirectedTrack,
   sampleShortcutFrame,
   sampleJumpDeckFrame,
 } from '../track/trackEngine.js';
 
-// Module-level scratch vectors avoid ~20 Vector3 allocations/frame in updateChaseCameraFor
+// Module-level scratch vectors avoid per-frame allocations in updateChaseCameraFor
 const _idealPos = new THREE.Vector3();
 const _idealLook = new THREE.Vector3();
 const _targetUp = new THREE.Vector3();
 const _shakeVec = new THREE.Vector3();
 const _camDir = new THREE.Vector3();
 const _camSide = new THREE.Vector3();
-const _upFlat = new THREE.Vector3();
+const _rotAxis = new THREE.Vector3();
+const _hFwd = new THREE.Vector3();
+const _camOffset = new THREE.Vector3();
 
 let _warpFlashTimer = null;
+
+function slerpUpVector(upVec, targetUp, fallbackAxis, rate) {
+  const cosA = THREE.MathUtils.clamp(upVec.dot(targetUp), -1, 1);
+  const ang = Math.acos(cosA);
+  if (ang > 1e-4) {
+    _rotAxis.crossVectors(upVec, targetUp);
+    if (_rotAxis.lengthSq() > 1e-8) _rotAxis.normalize();
+    else _rotAxis.copy(fallbackAxis);
+    upVec.applyAxisAngle(_rotAxis, ang * rate).normalize();
+  }
+}
 
 export function triggerWarpFlash(
   primaryRgba = 'rgba(0, 229, 255, 0.78)',
@@ -51,14 +65,14 @@ export function updateCameraAspects() {
 
 export function snapCameraForRacer(r, posVec, lookVec, upVec, camObj) {
   if (!r) return;
-  const f = sampleDirectedTrack(r.u, r.dir);
-  const camDist = 14.5;
-  const camH = 6.0;
-  posVec.copy(r.worldPos).addScaledVector(f.tan, -camDist).addScaledVector(f.up, camH);
-  lookVec.copy(r.worldPos).addScaledVector(f.tan, 18).addScaledVector(f.up, 2.0);
+  const f = sampleDirectedTrack(r.u, r.dir || 1);
+  const yaw = r.relYaw || 0;
+  _camDir.copy(f.tan).multiplyScalar(Math.cos(yaw)).addScaledVector(f.right, Math.sin(yaw)).normalize();
+  posVec.copy(r.worldPos).addScaledVector(_camDir, -12.5).addScaledVector(f.up, 5.2);
+  lookVec.copy(r.worldPos).addScaledVector(_camDir, 16).addScaledVector(f.up, 1.5);
   upVec.copy(f.up);
-  camObj.position.copy(posVec);
   camObj.up.copy(upVec);
+  camObj.position.copy(posVec);
   camObj.lookAt(lookVec);
 }
 
@@ -95,8 +109,8 @@ export function snapCameraToShortcut(r) {
   posVec.copy(r.worldPos).addScaledVector(sf.tan, -13.5).addScaledVector(sf.up, 5.4);
   lookVec.copy(r.worldPos).addScaledVector(sf.tan, 20).addScaledVector(sf.up, 1.8);
   upVec.copy(sf.up);
-  camObj.position.copy(posVec);
   camObj.up.copy(upVec);
+  camObj.position.copy(posVec);
   camObj.lookAt(lookVec);
 }
 
@@ -110,120 +124,191 @@ function updateFovIfChanged(camObj, targetFov, dt) {
 
 export function updateChaseCameraFor(r, posVec, lookVec, upVec, camObj, dt, isP2 = false) {
   if (!r) return;
-  const curShake = isP2 ? state.cameraShakeP2 : state.cameraShake;
-  const nextShake = Math.max(0, curShake - dt * 2.2);
-  if (isP2) state.cameraShakeP2 = nextShake;
-  else state.cameraShake = nextShake;
+  const pDir = r.dir || 1;
 
-  if (r.recoveryState === 'airborne' || r.recoveryState === 'falling' || r.recoveryState === 'rescuing') {
-    const f = sampleDirectedTrack(r.u, r.dir);
-    _idealPos.copy(r.worldPos).addScaledVector(f.tan, -18).addScaledVector(worldUp, 9.5);
-    _idealLook.copy(r.worldPos).addScaledVector(f.tan, 8).addScaledVector(worldUp, 1.2);
-    posVec.lerp(_idealPos, Math.min(1, dt * 6.5));
-    lookVec.lerp(_idealLook, Math.min(1, dt * 9));
-    upVec.lerp(worldUp, Math.min(1, dt * 5)).normalize();
-    camObj.position.copy(posVec);
+  // Phantom Zone 180-degree Rift Flip orbital camera turn
+  if (r.riftFlipTimer > 0) {
+    const f = sampleDirectedTrack(r.u, pDir);
+    const ang = r.riftFlipOrbitAngle || 0;
+    _camDir.copy(f.tan).multiplyScalar(Math.cos(ang))
+      .addScaledVector(f.right, -Math.sin(ang)).normalize();
+    posVec.copy(r.worldPos).addScaledVector(_camDir, -13.5).addScaledVector(f.up, 5.8);
+    lookVec.copy(r.worldPos).addScaledVector(_camDir, 15).addScaledVector(f.up, 1.7);
     camObj.up.copy(upVec);
+    camObj.position.copy(posVec);
+    camObj.lookAt(lookVec);
+    return;
+  }
+
+  // Distinct airborne / falling / rescuing camera behaviors (aligned to road gravity via airUp)
+  if (r.recoveryState === 'airborne') {
+    const airUp = (r.airUp && r.airUp.lengthSq() > 0.5) ? r.airUp : worldUp;
+    _hFwd.copy(r.fallVel).addScaledVector(airUp, -r.fallVel.dot(airUp));
+    if (_hFwd.lengthSq() > 0.25) _hFwd.normalize();
+    else _hFwd.copy(sampleDirectedTrack(r.u, pDir).tan);
+    _idealPos.copy(r.worldPos).addScaledVector(_hFwd, -13.5).addScaledVector(airUp, 7.6);
+    _idealLook.copy(r.worldPos).addScaledVector(_hFwd, 11).addScaledVector(airUp, -2.4);
+    posVec.lerp(_idealPos, Math.min(1, dt * 7.5));
+    lookVec.lerp(_idealLook, Math.min(1, dt * 9.5));
+    slerpUpVector(upVec, airUp, _hFwd, Math.min(1, dt * 8.5));
+    camObj.up.copy(upVec);
+    camObj.position.copy(posVec);
     camObj.lookAt(lookVec);
     updateFovIfChanged(camObj, 70, dt);
     return;
   }
-
-  const boosting = r.isBoosting || r.padBoostTimer > 0 || r.miniTurboTimer > 0 || r.superOverdriveTimer > 0;
-  let f;
-  if (r.activeJumpDeckIdx >= 0 && state.courseFeatures.jumpDecks[r.activeJumpDeckIdx]) {
-    f = sampleJumpDeckFrame(r.activeJumpDeckIdx, r.jdU);
-  } else if (r.onShortcut && state.shortcutTracks.length) {
-    f = sampleShortcutFrame(r.scU, r.scDir || 1, r.activeShortcutIdx);
-  } else {
-    f = sampleDirectedTrack(r.u, r.dir);
+  if (r.recoveryState === 'falling') {
+    lookVec.lerp(r.worldPos, Math.min(1, dt * 9));
+    camObj.up.copy(upVec);
+    camObj.position.copy(posVec);
+    camObj.lookAt(lookVec);
+    return;
+  }
+  if (r.recoveryState === 'rescuing') {
+    const tf = sampleDirectedTrack(r.rescueTargetU, pDir);
+    _idealPos.copy(r.worldPos).addScaledVector(tf.tan, -16).addScaledVector(tf.up, 7.5);
+    posVec.lerp(_idealPos, Math.min(1, dt * 6));
+    lookVec.lerp(r.worldPos, Math.min(1, dt * 9));
+    slerpUpVector(upVec, tf.up, tf.tan, Math.min(1, dt * 8.5));
+    camObj.up.copy(upVec);
+    camObj.position.copy(posVec);
+    camObj.lookAt(lookVec);
+    return;
   }
 
-  // Twist camera smoothly around 360° vertical loops & wormhole corkscrews
-  const isLoopOrTwist = Math.abs(f.up.y) < 0.86 || (state.currentCourse && state.currentCourse.corkscrewTwistZones);
-  _targetUp.copy(isLoopOrTwist ? f.up : worldUp);
-  if (!isLoopOrTwist) _targetUp.lerp(f.up, 0.35).normalize();
+  // Elevated jump decks & portal shortcuts
+  if (r.activeJumpDeckIdx >= 0 && state.courseFeatures.jumpDecks[r.activeJumpDeckIdx]) {
+    const jf = sampleJumpDeckFrame(r.activeJumpDeckIdx, r.jdU);
+    _camDir.copy(jf.tan).multiplyScalar(Math.cos(r.relYaw || 0))
+      .addScaledVector(jf.right, Math.sin(r.relYaw || 0)).normalize();
+    _idealPos.copy(r.worldPos).addScaledVector(_camDir, -12.8).addScaledVector(jf.up, 5.2);
+    _idealLook.copy(r.worldPos).addScaledVector(_camDir, 18).addScaledVector(jf.up, 1.5);
+    posVec.lerp(_idealPos, Math.min(1, dt * 10));
+    lookVec.lerp(_idealLook, Math.min(1, dt * 12));
+    slerpUpVector(upVec, worldUp, jf.tan, Math.min(1, dt * 8));
+    camObj.up.copy(upVec);
+    camObj.position.copy(posVec);
+    const jdBoost = r.isBoosting || r.padBoostTimer > 0 || r.miniTurboTimer > 0 || r.superOverdriveTimer > 0;
+    updateFovIfChanged(camObj, jdBoost ? 79 : 68, dt);
+    camObj.lookAt(lookVec);
+    return;
+  }
+  if (r.onShortcut && state.shortcutTracks.length) {
+    const sf = sampleShortcutFrame(r.scU, r.scDir || 1, r.activeShortcutIdx || 0);
+    _camDir.copy(sf.tan).multiplyScalar(Math.cos(r.relYaw || 0))
+      .addScaledVector(sf.right, Math.sin(r.relYaw || 0)).normalize();
+    _idealPos.copy(r.worldPos).addScaledVector(_camDir, -12.8).addScaledVector(sf.up, 4.9);
+    _idealLook.copy(r.worldPos).addScaledVector(_camDir, 18).addScaledVector(sf.up, 1.5);
+    posVec.lerp(_idealPos, Math.min(1, dt * 10));
+    lookVec.lerp(_idealLook, Math.min(1, dt * 12));
+    slerpUpVector(upVec, worldUp, sf.tan, Math.min(1, dt * 8));
+    camObj.up.copy(upVec);
+    camObj.position.copy(posVec);
+    const scBoost = r.isBoosting || r.padBoostTimer > 0 || r.miniTurboTimer > 0 || r.superOverdriveTimer > 0;
+    updateFovIfChanged(camObj, scBoost ? 79 : 69, dt);
+    camObj.lookAt(lookVec);
+    return;
+  }
 
-  const camDist = boosting ? 12.6 : 14.2;
-  const camHeight = boosting ? 5.2 : 5.8;
+  // Main track chase camera — ALWAYS offset along road surface normal `f.up` so loops/inversions never put the road between camera and car!
+  const f = sampleDirectedTrack(r.u, pDir);
+  const boosting = r.isBoosting || r.padBoostTimer > 0 || r.miniTurboTimer > 0 || r.phantomTimer > 0 || r.superOverdriveTimer > 0;
+  const isCorkscrew = Boolean(state.currentCourse?.corkscrewTwistZones?.length);
+  const isInvertedOrLoop = f.up.y < 0.2 || Boolean(state.currentCourse?.useParallelTransport && f.up.y < 0.85);
 
-  _camDir.copy(f.tan);
-  _camSide.copy(f.right);
-  const lateralBias = r.steerAngle * 2.2 + r.driftSlip * 4.5;
+  const distBack = boosting ? 14.0 : 12.0;
+  const heightUp = boosting ? 4.7 : 5.3;
+
+  let yawNow = isP2 ? state.camP2State.headingYaw : state.camHeadingYaw;
+  yawNow = THREE.MathUtils.lerp(yawNow, r.relYaw || 0, Math.min(1, dt * 6.5));
+  if (isP2) state.camP2State.headingYaw = yawNow;
+  else state.camHeadingYaw = yawNow;
+
+  _camDir.copy(f.tan).multiplyScalar(Math.cos(yawNow)).addScaledVector(f.right, Math.sin(yawNow)).normalize();
+  _camSide.copy(f.right).multiplyScalar(Math.cos(yawNow)).addScaledVector(f.tan, -Math.sin(yawNow)).normalize();
 
   _idealPos.copy(r.worldPos)
-    .addScaledVector(_camDir, -camDist)
-    .addScaledVector(_targetUp, camHeight)
-    .addScaledVector(_camSide, lateralBias * 0.45);
+    .addScaledVector(_camDir, -distBack)
+    .addScaledVector(f.up, heightUp)
+    .addScaledVector(_camSide, -(r.driftSlip || 0) * 2.8);
 
   _idealLook.copy(r.worldPos)
-    .addScaledVector(_camDir, 20)
-    .addScaledVector(_targetUp, 2.0)
-    .addScaledVector(_camSide, lateralBias * 0.25);
+    .addScaledVector(_camDir, 17)
+    .addScaledVector(f.up, 1.7);
 
-  const followLerp = Math.min(1, dt * (isLoopOrTwist ? 11.0 : 8.5));
-  posVec.lerp(_idealPos, followLerp);
+  const posFollow = (isCorkscrew || isInvertedOrLoop) ? 13.0 : 9.5;
+  posVec.lerp(_idealPos, Math.min(1, dt * posFollow));
   lookVec.lerp(_idealLook, Math.min(1, dt * 12));
-  upVec.lerp(_targetUp, Math.min(1, dt * 7.5)).normalize();
 
-  if (nextShake > 0.01 && !state.prefersReducedMotion) {
-    const s = nextShake * 0.85;
-    _shakeVec.set((Math.random() - 0.5) * s, (Math.random() - 0.5) * s, (Math.random() - 0.5) * s);
-    camObj.position.copy(posVec).add(_shakeVec);
-  } else {
-    camObj.position.copy(posVec);
-  }
+  // Rotate camera up via axis-angle slerp (never linear lerp through zero!) so 360° loops & corkscrews stay upright relative to road
+  _targetUp.copy((isCorkscrew || isInvertedOrLoop) ? f.up : worldUp);
+  slerpUpVector(upVec, _targetUp, f.tan, Math.min(1, dt * (isCorkscrew ? 11.5 : 9.5)));
+
   camObj.up.copy(upVec);
-  camObj.lookAt(lookVec);
+  camObj.position.copy(posVec);
 
-  const speedFrac = Math.min(1.5, Math.max(0, r.speed / 105));
-  const targetFov = 64 + speedFrac * 10 + (boosting ? 6 : 0) + (r.superOverdriveTimer > 0 ? 5 : 0);
+  let shakeVal = isP2 ? state.cameraShakeP2 : state.cameraShake;
+  if (shakeVal > 0.005) {
+    const shakeAmp = shakeVal * (state.prefersReducedMotion ? 0.18 : 1.0);
+    _shakeVec.set(
+      (Math.random() - 0.5) * 1.4 * shakeAmp,
+      (Math.random() - 0.5) * 1.2 * shakeAmp,
+      (Math.random() - 0.5) * 1.4 * shakeAmp
+    );
+    camObj.position.add(_shakeVec);
+    shakeVal = Math.max(0, shakeVal - dt * 2.6);
+    if (isP2) state.cameraShakeP2 = shakeVal;
+    else state.cameraShake = shakeVal;
+  }
+
+  const targetFov = boosting ? 80 : (64 + Math.max(0, r.speed / 56) * 7);
   updateFovIfChanged(camObj, targetFov, dt);
+  camObj.lookAt(lookVec);
 }
 
 export function updateCamera(dt, elapsed) {
   const primary = getLocalPrimaryRacer();
   if (state.gameState === 'menu') {
-    const showcaseRacer = (isLocal2P() && state.garageActiveSlot === 1 && state.racers[1])
-      ? state.racers[1]
-      : primary;
-    if (!showcaseRacer) return;
+    slerpUpVector(state.camUpCurrent, worldUp, _camDir.set(0, 0, 1), Math.min(1, dt * 8));
+    camera.up.copy(state.camUpCurrent);
 
     if (state.menuStep === 'car') {
-      // Close-up heroic 3D Garage turntable camera
-      const orbitAng = state.prefersReducedMotion ? 0.55 : elapsed * 0.42;
-      const rDist = 11.2;
-      _idealPos.set(
-        showcaseRacer.worldPos.x + Math.sin(orbitAng) * rDist,
-        showcaseRacer.worldPos.y + 4.4,
-        showcaseRacer.worldPos.z + Math.cos(orbitAng) * rDist
-      );
-      _idealLook.set(showcaseRacer.worldPos.x, showcaseRacer.worldPos.y + 1.4, showcaseRacer.worldPos.z);
-      state.camPosCurrent.lerp(_idealPos, Math.min(1, dt * 6));
+      // Heroic 3D Garage showroom turntable framed ABOVE the bottom-docked garage cards!
+      const showcaseRacer = (state.garageActiveSlot === 1 && state.racers[1])
+        ? state.racers[1]
+        : primary;
+      if (!showcaseRacer) return;
+      const orbitSpeed = state.prefersReducedMotion ? 0 : 0.55;
+      const angle = 0.65 + elapsed * orbitSpeed;
+      const sc = showcaseRacer.stats?.scale || 1.0;
+      const orbitR = 7.8 * Math.max(1.0, sc * 1.06);
+      const f = sampleTrack(showcaseRacer.u);
+      _camOffset.set(0, 0, 0)
+        .addScaledVector(f.tan, Math.cos(angle) * orbitR)
+        .addScaledVector(f.right, Math.sin(angle) * orbitR)
+        .addScaledVector(f.up, 2.55 * Math.max(1.0, sc));
+      _idealPos.copy(showcaseRacer.worldPos).add(_camOffset);
+      _idealLook.copy(showcaseRacer.worldPos).addScaledVector(f.up, -0.35 + (sc - 1.0) * 1.4);
+      state.camPosCurrent.lerp(_idealPos, Math.min(1, dt * 7));
       state.camLookCurrent.lerp(_idealLook, Math.min(1, dt * 8));
-      state.camUpCurrent.lerp(worldUp, Math.min(1, dt * 6)).normalize();
       camera.position.copy(state.camPosCurrent);
-      camera.up.copy(state.camUpCurrent);
       camera.lookAt(state.camLookCurrent);
-      updateFovIfChanged(camera, 52, dt);
+      updateFovIfChanged(camera, 48, dt);
       return;
     }
 
-    // Sweeping comic title/map orbital camera around the starting grid
-    const f = sampleDirectedTrack(0.0, 1);
-    const ang = state.prefersReducedMotion ? 0.45 : elapsed * 0.24;
-    const rad = 26;
-    _upFlat.copy(f.pos).addScaledVector(f.tan, 4);
+    // Sweeping comic title/map orbital camera along the track
+    const angle = state.prefersReducedMotion ? 0.45 : elapsed * 0.14;
+    const focus = sampleTrack((elapsed * 0.025) % 1);
     _idealPos.set(
-      _upFlat.x + Math.sin(ang) * rad,
-      _upFlat.y + 11.5 + Math.sin(ang * 0.7) * 2.5,
-      _upFlat.z + Math.cos(ang) * rad
+      focus.pos.x + Math.cos(angle) * 44,
+      focus.pos.y + 22 + Math.sin(elapsed * 0.4) * 4,
+      focus.pos.z + Math.sin(angle) * 44
     );
+    _idealLook.set(focus.pos.x, focus.pos.y + 4, focus.pos.z);
     state.camPosCurrent.lerp(_idealPos, Math.min(1, dt * 4));
-    state.camLookCurrent.lerp(_upFlat, Math.min(1, dt * 5));
-    state.camUpCurrent.lerp(worldUp, Math.min(1, dt * 5)).normalize();
+    state.camLookCurrent.lerp(_idealLook, Math.min(1, dt * 5));
     camera.position.copy(state.camPosCurrent);
-    camera.up.copy(state.camUpCurrent);
     camera.lookAt(state.camLookCurrent);
     updateFovIfChanged(camera, 62, dt);
     return;

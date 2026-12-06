@@ -390,7 +390,7 @@ export function beginFallToRescue(r) {
   }
 }
 
-export function updateFallAndRecovery(r, dt, ctrl) {
+export function updateFallAndRecovery(r, dt, ctrl = null) {
   const dir = r.dir || 1;
 
   if (r.jumpDeckCooldown > 0) r.jumpDeckCooldown = Math.max(0, r.jumpDeckCooldown - dt);
@@ -433,7 +433,7 @@ export function updateFallAndRecovery(r, dt, ctrl) {
     }
 
     // Mid-air steering around airUp (consistent screen left/right for P1 & P2 even when upside-down!)
-    if (isLocalHumanRacer(r)) {
+    if (ctrl && isLocalHumanRacer(r) && !r.finished && state.gameState === 'racing') {
       const airSteer = (ctrl.right ? 1 : 0) - (ctrl.left ? 1 : 0);
       if (Math.abs(airSteer) > 0.01) {
         const ang = -airSteer * 0.65 * (airPhys.airSteerMult || 1.0) * dt;
@@ -649,8 +649,13 @@ export function updateFallAndRecovery(r, dt, ctrl) {
       r.driftSlip = 0;
       r.invulnTimer = 1.6;
       if (isLocalHumanRacer(r)) {
-        if (isLocal2P() && r === state.racers[1] && state.rescueDroneP2) state.rescueDroneP2.group.visible = false; else if (r === getLocalPrimaryRacer() && state.rescueDrone) state.rescueDrone.group.visible = false;
-  if (state.courseFeatures.grappleBeamMesh) state.courseFeatures.grappleBeamMesh.visible = false;
+        if (isLocal2P() && r === state.racers[1]) {
+          if (state.rescueDroneP2) state.rescueDroneP2.group.visible = false;
+          if (state.courseFeatures.grappleBeamMeshP2) state.courseFeatures.grappleBeamMeshP2.visible = false;
+        } else if (r === getLocalPrimaryRacer()) {
+          if (state.rescueDrone) state.rescueDrone.group.visible = false;
+          if (state.courseFeatures.grappleBeamMesh) state.courseFeatures.grappleBeamMesh.visible = false;
+        }
         spawnComicBubble('BACK IN ACTION!', r.rescueTargetPos, 'action', 1.0);
       }
       updateRacerTransform(r, dt);
@@ -694,7 +699,7 @@ export function syncRacerStatusVisuals(r, dt) {
 }
 
 // Driving on an Elevated Upper Shorter Golden Sky-Bridge (supports Player 1, Player 2 & AI!)
-export function updateJumpDeckDriving(r, dt, ctrl) {
+export function updateJumpDeckDriving(r, dt, ctrl = null) {
   if (r.activeJumpDeckIdx < 0 || !state.courseFeatures.jumpDecks[r.activeJumpDeckIdx]) return false;
   const jd = state.courseFeatures.jumpDecks[r.activeJumpDeckIdx];
   const st = r.stats || { topSpeedMult: 1, accelMult: 1, steerMult: 1, nitroBurnMult: 1, boostMult: 1 };
@@ -737,7 +742,7 @@ export function updateJumpDeckDriving(r, dt, ctrl) {
   const superActive = r.superOverdriveTimer > 0;
   const slowFactor = superActive ? 1.0 : (r.spinTimer > 0 ? 0.22 : (r.microStunTimer > 0 ? 0.78 : (r.frozenTimer > 0 ? 0.28 : (r.magnetSlowTimer > 0 ? 0.48 : 1.0))));
 
-  if (isLocalHumanRacer(r) && r.phantomTimer <= 0) {
+  if (ctrl && isLocalHumanRacer(r) && !r.finished && state.gameState === 'racing' && r.phantomTimer <= 0) {
     const locked = r.spinTimer > 0;
     const accelInput = locked ? 0 : ((ctrl.up ? 1 : 0) - (ctrl.down ? 1 : 0));
     const steerInput = locked ? 0 : ((ctrl.right ? 1 : 0) - (ctrl.left ? 1 : 0));
@@ -2687,7 +2692,7 @@ export function resolveCarCollisions(isCutscene = false) {
     const prevU = r.u;
     if (!isSegmented) {
       r.u = ((r.u + deltaU) % 1 + 1) % 1;
-      if (deltaU * (r.dir || 1) > 0 && isLocalHumanRacer(r)) {
+      if (!isCutscene && state.gameState === 'racing' && deltaU * (r.dir || 1) > 0 && isLocalHumanRacer(r)) {
         handlePlayerLapCrossing(r, prevU, Math.abs(deltaU) * state.TRACK_LENGTH);
       }
       return 0;
@@ -2698,6 +2703,10 @@ export function resolveCarCollisions(isCutscene = false) {
     const desired = r.u + deltaU;
     const clamped = THREE.MathUtils.clamp(desired, lo, hi);
     r.u = clamped;
+    const actualDelta = clamped - prevU;
+    if (!isCutscene && state.gameState === 'racing' && actualDelta * (r.dir || 1) > 0 && isLocalHumanRacer(r)) {
+      handlePlayerLapCrossing(r, prevU, Math.abs(actualDelta) * state.TRACK_LENGTH);
+    }
     return clamped - desired; // Non-zero if clamped against a portal segment edge!
   }
 

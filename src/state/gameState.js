@@ -63,7 +63,7 @@ export const state = {
   racers: [],
   player: null,
   selectedCarIdx: 0,
-  selectedCarIdxP2: 0,
+  selectedCarIdxP2: 1,
   garageActiveSlot: 0,
   localSoloRacerIdx: 0,
 
