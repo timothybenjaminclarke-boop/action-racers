@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { state, getLocalPrimaryRacer, isAnyHumanRacer } from '../state/gameState.js';
+import { state, isTimeTrial, getLocalPrimaryRacer, isAnyHumanRacer } from '../state/gameState.js';
 import { dom } from './dom.js';
 import { sampleTrack, getRoadDeckInfo } from '../track/trackEngine.js';
 
@@ -232,6 +232,7 @@ export function drawMinimap() {
   });
 
   for (const r of ordered) {
+    if (isTimeTrial() && r !== primary) continue;
     const rx = toMapX(r.worldPos.x);
     const ry = toMapY(r.worldPos.z);
     const isPrim = r === primary;

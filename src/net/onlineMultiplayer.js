@@ -250,6 +250,7 @@ export function handleOnlineData(rawMsg) {
       state.raceMode = msg.raceMode;
       if (dom.tabModeGpEl) dom.tabModeGpEl.setAttribute('aria-pressed', String(msg.raceMode === 'gp'));
       if (dom.tabModeSingleEl) dom.tabModeSingleEl.setAttribute('aria-pressed', String(msg.raceMode === 'single'));
+      if (dom.tabModeTtEl) dom.tabModeTtEl.setAttribute('aria-pressed', 'false');
       if (dom.gpPickerEl) dom.gpPickerEl.hidden = msg.raceMode !== 'gp';
       if (dom.coursePickerEl) dom.coursePickerEl.hidden = msg.raceMode !== 'single';
     }
@@ -673,6 +674,13 @@ export function setMultiplayerMode(mode) {
     leaveOnlineRoom(true);
   }
   state.mpMode = mode;
+  if (mode !== '1p' && state.raceMode === 'tt') {
+    state.raceMode = 'single';
+    if (dom.tabModeGpEl) dom.tabModeGpEl.setAttribute('aria-pressed', 'false');
+    if (dom.tabModeSingleEl) dom.tabModeSingleEl.setAttribute('aria-pressed', 'true');
+    if (dom.tabModeTtEl) dom.tabModeTtEl.setAttribute('aria-pressed', 'false');
+    hooks.renderCoursePicker?.();
+  }
   state.garageActiveSlot = (mode === 'online2p' && state.online.role === 'guest') ? 1 : 0;
   if (dom.tabMp1pEl) dom.tabMp1pEl.setAttribute('aria-pressed', String(mode === '1p'));
   if (dom.tabMpLocal2pEl) dom.tabMpLocal2pEl.setAttribute('aria-pressed', String(mode === 'local2p'));

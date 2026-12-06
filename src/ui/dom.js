@@ -35,6 +35,7 @@ export const dom = {
   coursePickerEl: byId('course-picker'),
   tabModeGpEl: byId('tab-mode-gp'),
   tabModeSingleEl: byId('tab-mode-single'),
+  tabModeTtEl: byId('tab-mode-tt'),
   carTierTabsEl: byId('car-tier-tabs'),
   unlockBannerEl: byId('unlock-banner'),
   thPtsEl: byId('th-pts'),

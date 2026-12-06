@@ -94,9 +94,11 @@ export const state = {
   adminMode: false,
   sessionTaintedByAdmin: false,
   progress: loadProgress(COURSES, GRAND_PRIXS, CAR_SCHEMES),
-  raceMode: 'gp', // 'gp' | 'single'
+  raceMode: 'gp', // 'gp' | 'single' | 'tt'
   selectedGpIdx: 0,
   selectedCarTierTab: 0,
+  ttLapStart: 0,
+  ttLapTimes: [],
   gpSession: {
     active: false,
     gpIdx: 0,
@@ -149,6 +151,10 @@ if (REDUCED_MOTION_QUERY && typeof REDUCED_MOTION_QUERY.addEventListener === 'fu
   REDUCED_MOTION_QUERY.addEventListener('change', (e) => {
     state.prefersReducedMotion = e.matches;
   });
+}
+
+export function isTimeTrial() {
+  return state.raceMode === 'tt';
 }
 
 export function isLocal2P() {

@@ -4,6 +4,7 @@ import {
   saveProgress,
   isCarUnlocked,
   recordCarWin,
+  recordTimeTrial,
   isGpUnlocked,
 } from '../src/utils/progression.js';
 import { COURSES, GRAND_PRIXS } from '../src/data/courses.js';
@@ -21,7 +22,7 @@ describe('Progression Persistence, Real CAR_SCHEMES tierSlot & Privacy-Mode Safe
   it('safely handles corrupt JSON, strict privacy SecurityError, and unknown IDs', () => {
     const badStorage = makeMemoryStorage({ actionRacersProgress_v2: '{not-valid-json' });
     const def = loadProgress(COURSES, GRAND_PRIXS, CAR_SCHEMES, badStorage);
-    expect(def).toEqual({ unlockedGpMax: 0, unlockedCarTierMax: 0, wonGps: [], wonCars: {} });
+    expect(def).toEqual({ unlockedGpMax: 0, unlockedCarTierMax: 0, wonGps: [], wonCars: {}, bestTimes: {} });
 
     // Simulate Safari "Block All Cookies" throwing SecurityError
     const throwingStorage = {
@@ -92,5 +93,37 @@ describe('Progression Persistence, Real CAR_SCHEMES tierSlot & Privacy-Mode Safe
     expect(isCarUnlocked(migrated, CAR_SCHEMES, CAR_SCHEMES[1], false)).toBe(true);
     expect(isCarUnlocked(migrated, CAR_SCHEMES, CAR_SCHEMES[2], false)).toBe(true);
     expect(isCarUnlocked(migrated, CAR_SCHEMES, CAR_SCHEMES[3], false)).toBe(true);
+  });
+
+  it('records, validates, and protects Time Trial personal bests per unlocked map', () => {
+    const storage = makeMemoryStorage();
+    const prog = loadProgress(COURSES, GRAND_PRIXS, CAR_SCHEMES, storage);
+    const courseId = COURSES[0].id;
+    const carId = CAR_SCHEMES[0].id;
+
+    // Admin-tainted run should never overwrite real records
+    const adminRes = recordTimeTrial(prog, COURSES, CAR_SCHEMES, courseId, 60.5, 19.8, carId, { adminMode: true });
+    expect(adminRes.saved).toBe(false);
+    expect(prog.bestTimes[courseId]).toBeUndefined();
+
+    // First clean Time Trial sets total + best lap
+    const first = recordTimeTrial(prog, COURSES, CAR_SCHEMES, courseId, 75.25, 24.4, carId);
+    expect(first.saved).toBe(true);
+    expect(first.isNewTotal).toBe(true);
+    expect(first.isNewLap).toBe(true);
+    expect(prog.bestTimes[courseId]).toEqual({ total: 75.25, bestLap: 24.4, carId });
+
+    // Slower total with faster lap updates ONLY bestLap
+    const second = recordTimeTrial(prog, COURSES, CAR_SCHEMES, courseId, 77.0, 23.9, carId);
+    expect(second.saved).toBe(true);
+    expect(second.isNewTotal).toBe(false);
+    expect(second.isNewLap).toBe(true);
+    expect(prog.bestTimes[courseId].total).toBe(75.25);
+    expect(prog.bestTimes[courseId].bestLap).toBe(23.9);
+
+    // Persists and reloads cleanly while rejecting bogus courses / NaN times
+    expect(saveProgress(prog, { storage })).toBe(true);
+    const reloaded = loadProgress(COURSES, GRAND_PRIXS, CAR_SCHEMES, storage);
+    expect(reloaded.bestTimes[courseId]).toEqual({ total: 75.25, bestLap: 23.9, carId });
   });
 });

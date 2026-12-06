@@ -1,7 +1,7 @@
 import { TOTAL_LAPS, DRIFT_TIER1_TIME, DRIFT_TIER2_TIME, DRIFT_TIER3_TIME, SPEED_TO_MPH } from '../config/constants.js';
 import { GRAND_PRIXS } from '../data/courses.js';
 import { POWERUPS } from '../data/powerups.js';
-import { state, isLocal2P, getLocalPrimaryRacer } from '../state/gameState.js';
+import { state, isTimeTrial, isLocal2P, getLocalPrimaryRacer } from '../state/gameState.js';
 import { dom } from './dom.js';
 import { sound } from '../audio/ComicSoundEngine.js';
 import { getHalfPipeProfile, getCoursePhysics } from '../track/trackEngine.js';
@@ -69,6 +69,10 @@ export function updateGpHUD() {
     const gp = GRAND_PRIXS[state.gpSession.gpIdx];
     dom.hudGpEl.hidden = false;
     dom.hudGpEl.textContent = `${gp.name} • ${state.gpSession.raceIdx + 1}/4`;
+  } else if (isTimeTrial() && state.currentCourse) {
+    const pb = state.progress.bestTimes?.[state.currentCourse.id];
+    dom.hudGpEl.hidden = false;
+    dom.hudGpEl.textContent = pb ? `⏱ PB ${formatTime(pb.total)}` : '⏱ TIME TRIAL';
   } else {
     dom.hudGpEl.hidden = true;
   }
@@ -139,8 +143,12 @@ export function updatePowerupHUD() {
       keyEl.textContent = `HIT ? CUBES • ${keyHint.split(' ')[0]}`;
     }
   }
+  const prim = getLocalPrimaryRacer();
+  if (dom.powerupSlotEl) {
+    dom.powerupSlotEl.hidden = isTimeTrial() && !prim?.heldPowerup && !(prim?.rouletteTimer > 0);
+  }
   syncSlot(
-    getLocalPrimaryRacer(),
+    prim,
     dom.powerupSlotEl, dom.powerupIconEl, dom.powerupKickerEl, dom.powerupNameEl, dom.powerupKeyEl,
     '[E] USE'
   );
@@ -180,7 +188,7 @@ export function resetHudCache() {
 
 function updatePlayerTelemetryHUD(prefix, r, rank, els, specialKeyLabel) {
   const mph = Math.round(Math.max(0, r.speed * SPEED_TO_MPH));
-  setText(`${prefix}_place`, els.placeEl, ordinal(rank));
+  setText(`${prefix}_place`, els.placeEl, isTimeTrial() ? 'TT' : ordinal(rank));
   setText(`${prefix}_speed`, els.speedEl, String(mph));
 
   // Drift tier pill + compositor scaleX bar

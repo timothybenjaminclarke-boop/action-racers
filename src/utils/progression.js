@@ -21,11 +21,13 @@ export function markInstructionsSeen(storage) {
 export function loadProgress(courses, grandPrixs, carSchemes, storage) {
   const validGpIds = new Set(grandPrixs.map((g) => g.id));
   const validCarIds = new Set(carSchemes.map((c) => c.id));
+  const validCourseIds = new Set(courses.map((c) => c.id));
   const defaults = {
     unlockedGpMax: 0,
     unlockedCarTierMax: 0,
     wonGps: [],
     wonCars: {},
+    bestTimes: {},
   };
   try {
     const store = storage ?? globalThis.localStorage;
@@ -50,6 +52,23 @@ export function loadProgress(courses, grandPrixs, carSchemes, storage) {
       }
     }
 
+    const bestTimes = {};
+    if (parsed.bestTimes && typeof parsed.bestTimes === 'object' && !Array.isArray(parsed.bestTimes)) {
+      for (const [courseId, entry] of Object.entries(parsed.bestTimes)) {
+        if (!validCourseIds.has(courseId) || !entry || typeof entry !== 'object') continue;
+        const total = Number(entry.total);
+        const bestLap = Number(entry.bestLap);
+        if (!Number.isFinite(total) || total <= 1 || total > 36000) continue;
+        const safeLap = (Number.isFinite(bestLap) && bestLap > 0.5 && bestLap <= total) ? bestLap : total;
+        const carId = (typeof entry.carId === 'string' && validCarIds.has(entry.carId)) ? entry.carId : carSchemes[0].id;
+        bestTimes[courseId] = {
+          total: +total.toFixed(3),
+          bestLap: +safeLap.toFixed(3),
+          carId,
+        };
+      }
+    }
+
     const maxGpIndex = Math.max(0, grandPrixs.length - 1);
     const rawGp = parsed.unlockedGpMax !== undefined ? parsed.unlockedGpMax : parsed.unlockedGp;
     const rawTier = parsed.unlockedCarTierMax !== undefined ? parsed.unlockedCarTierMax : parsed.unlockedCarTier;
@@ -67,6 +86,7 @@ export function loadProgress(courses, grandPrixs, carSchemes, storage) {
       unlockedCarTierMax,
       wonGps,
       wonCars,
+      bestTimes,
     };
   } catch {
     return defaults;
@@ -150,6 +170,46 @@ export function recordCarWin(progress, carSchemes, carId, { adminMode = false, s
     return `NEW VEHICLE UNLOCKED: ${nextCar.name.toUpperCase()}!`;
   }
   return null;
+}
+
+export function recordTimeTrial(
+  progress,
+  courses,
+  carSchemes,
+  courseId,
+  totalTime,
+  bestLap,
+  carId,
+  { adminMode = false, sessionTaintedByAdmin = false } = {}
+) {
+  if (!progress.bestTimes || typeof progress.bestTimes !== 'object') progress.bestTimes = {};
+  const validCourse = courses.some((c) => c.id === courseId);
+  const safeTotal = Number.isFinite(totalTime) && totalTime > 1 && totalTime <= 36000 ? +totalTime.toFixed(3) : null;
+  if (!validCourse || safeTotal === null) {
+    return { isNewTotal: false, isNewLap: false, prevTotal: null, prevBestLap: null, deltaTotal: null, saved: false };
+  }
+  const safeLap = (Number.isFinite(bestLap) && bestLap > 0.5 && bestLap <= safeTotal) ? +bestLap.toFixed(3) : safeTotal;
+  const safeCar = carSchemes.some((c) => c.id === carId) ? carId : carSchemes[0].id;
+
+  const prev = progress.bestTimes[courseId] || null;
+  const prevTotal = prev ? prev.total : null;
+  const prevBestLap = prev ? prev.bestLap : null;
+  const deltaTotal = prevTotal !== null ? +(safeTotal - prevTotal).toFixed(3) : null;
+  const isNewTotal = prevTotal === null || safeTotal < prevTotal;
+  const isNewLap = prevBestLap === null || safeLap < prevBestLap;
+
+  if (adminMode || sessionTaintedByAdmin) {
+    return { isNewTotal: false, isNewLap: false, prevTotal, prevBestLap, deltaTotal, saved: false };
+  }
+  if (isNewTotal || isNewLap) {
+    progress.bestTimes[courseId] = {
+      total: isNewTotal ? safeTotal : prevTotal,
+      bestLap: isNewLap ? safeLap : prevBestLap,
+      carId: isNewTotal ? safeCar : (prev?.carId || safeCar),
+    };
+    return { isNewTotal, isNewLap, prevTotal, prevBestLap, deltaTotal, saved: true };
+  }
+  return { isNewTotal: false, isNewLap: false, prevTotal, prevBestLap, deltaTotal, saved: false };
 }
 
 export function isCourseUnlocked(progress, grandPrixs, courseIdx, adminMode = false) {

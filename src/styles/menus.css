@@ -600,3 +600,24 @@ kbd {
   opacity: 0.88;
   line-height: 1.35;
 }
+
+.course-btn-pb {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.64rem;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  color: var(--yellow);
+}
+
+.course-btn-pb.empty {
+  color: rgba(255, 244, 214, 0.55);
+}
+
+.course-btn[aria-pressed="true"] .course-btn-pb {
+  color: var(--crimson);
+}
+
+.course-btn[aria-pressed="true"] .course-btn-pb.empty {
+  color: rgba(5, 7, 15, 0.55);
+}

@@ -146,11 +146,18 @@ export function updateChaseCameraFor(r, posVec, lookVec, upVec, camObj, dt, isP2
     _hFwd.copy(r.fallVel).addScaledVector(airUp, -r.fallVel.dot(airUp));
     if (_hFwd.lengthSq() > 0.25) _hFwd.normalize();
     else _hFwd.copy(sampleDirectedTrack(r.u, pDir).tan);
-    _idealPos.copy(r.worldPos).addScaledVector(_hFwd, -13.5).addScaledVector(airUp, 7.6);
-    _idealLook.copy(r.worldPos).addScaledVector(_hFwd, 11).addScaledVector(airUp, -2.4);
-    posVec.lerp(_idealPos, Math.min(1, dt * 7.5));
-    lookVec.lerp(_idealLook, Math.min(1, dt * 9.5));
-    slerpUpVector(upVec, airUp, _hFwd, Math.min(1, dt * 8.5));
+    // Keep car dead-center in frame throughout steep climbs, glides, and sharp mid-air turns!
+    _idealPos.copy(r.worldPos).addScaledVector(_hFwd, -14.5).addScaledVector(airUp, 4.6);
+    _idealLook.copy(r.worldPos).addScaledVector(_hFwd, 6.5).addScaledVector(airUp, 0.4);
+    posVec.lerp(_idealPos, Math.min(1, dt * 14.0));
+    // Hard lag radius clamp guarantees the flying car can NEVER outrun the camera off-screen
+    _camOffset.subVectors(posVec, _idealPos);
+    const lagDist = _camOffset.length();
+    if (lagDist > 5.0) {
+      posVec.copy(_idealPos).addScaledVector(_camOffset, 5.0 / lagDist);
+    }
+    lookVec.lerp(_idealLook, Math.min(1, dt * 18.0));
+    slerpUpVector(upVec, airUp, _hFwd, Math.min(1, dt * 11.0));
     camObj.up.copy(upVec);
     camObj.position.copy(posVec);
     camObj.lookAt(lookVec);
@@ -158,7 +165,14 @@ export function updateChaseCameraFor(r, posVec, lookVec, upVec, camObj, dt, isP2
     return;
   }
   if (r.recoveryState === 'falling') {
-    lookVec.lerp(r.worldPos, Math.min(1, dt * 9));
+    const airUp = (r.airUp && r.airUp.lengthSq() > 0.5) ? r.airUp : worldUp;
+    _hFwd.copy(r.fallVel).addScaledVector(airUp, -r.fallVel.dot(airUp));
+    if (_hFwd.lengthSq() > 0.25) _hFwd.normalize();
+    else _hFwd.copy(sampleDirectedTrack(r.u, pDir).tan);
+    _idealPos.copy(r.worldPos).addScaledVector(_hFwd, -15.0).addScaledVector(airUp, 7.0);
+    posVec.lerp(_idealPos, Math.min(1, dt * 6.5));
+    lookVec.lerp(r.worldPos, Math.min(1, dt * 12));
+    slerpUpVector(upVec, airUp, _hFwd, Math.min(1, dt * 8.5));
     camObj.up.copy(upVec);
     camObj.position.copy(posVec);
     camObj.lookAt(lookVec);
@@ -236,13 +250,43 @@ export function updateChaseCameraFor(r, posVec, lookVec, upVec, camObj, dt, isP2
     .addScaledVector(_camDir, 17)
     .addScaledVector(f.up, 1.7);
 
-  const posFollow = (isCorkscrew || isInvertedOrLoop) ? 13.0 : 9.5;
+  const posFollow = (isCorkscrew || isInvertedOrLoop) ? 14.0 : 10.5;
   posVec.lerp(_idealPos, Math.min(1, dt * posFollow));
-  lookVec.lerp(_idealLook, Math.min(1, dt * 12));
+
+  // Hard lag clamp so high-speed surges / gravity flips never let the car drift off-screen
+  _camOffset.subVectors(posVec, _idealPos);
+  const chaseLag = _camOffset.length();
+  if (chaseLag > 7.0) {
+    posVec.copy(_idealPos).addScaledVector(_camOffset, 7.0 / chaseLag);
+  }
+
+  // Hard road-surface clearance clamp: camera ALWAYS stays strictly on the driving side (+f.up) of the road!
+  const aboveAtCar = _camOffset.subVectors(posVec, r.worldPos).dot(f.up);
+  if (aboveAtCar < 2.8) {
+    posVec.addScaledVector(f.up, 2.8 - aboveAtCar);
+  }
+  const isSeg = Boolean(state.currentCourse?.segments && state.currentCourse.segments.length > 1);
+  const backDu = (distBack / Math.max(200, state.TRACK_LENGTH)) * pDir;
+  const backU = ((r.u - backDu) % 1 + 1) % 1;
+  const sameSeg = !isSeg || (
+    Math.floor((((r.u % 1) + 1) % 1) * state.currentCourse.segments.length) ===
+    Math.floor(backU * state.currentCourse.segments.length)
+  );
+  if (sameSeg) {
+    const fBack = sampleDirectedTrack(backU, pDir);
+    if (fBack.up.dot(f.up) > 0.35) {
+      const aboveBack = _camOffset.subVectors(posVec, fBack.pos).dot(fBack.up) - (r.deckElev || 0);
+      if (aboveBack < 2.4) {
+        posVec.addScaledVector(fBack.up, 2.4 - aboveBack);
+      }
+    }
+  }
+
+  lookVec.lerp(_idealLook, Math.min(1, dt * 13));
 
   // Rotate camera up via axis-angle slerp (never linear lerp through zero!) so 360° loops & corkscrews stay upright relative to road
   _targetUp.copy((isCorkscrew || isInvertedOrLoop) ? f.up : worldUp);
-  slerpUpVector(upVec, _targetUp, f.tan, Math.min(1, dt * (isCorkscrew ? 11.5 : 9.5)));
+  slerpUpVector(upVec, _targetUp, f.tan, Math.min(1, dt * (isCorkscrew || isInvertedOrLoop ? 13.5 : 9.5)));
 
   camObj.up.copy(upVec);
   camObj.position.copy(posVec);

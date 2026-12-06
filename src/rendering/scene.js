@@ -123,13 +123,21 @@ composer.addPass(new OutputPass());
 composer.setPixelRatio(initDpr);
 composer.setSize(initW, initH);
 
-// Primary Neon + Midnight Comic Lighting
-export const hemiLight = new THREE.HemisphereLight(0x8beeff, 0x1a1038, 1.05);
+// Primary Neon + Midnight Comic Lighting (including upward under-fill so upside-down tracks & cars stay bright!)
+export const hemiLight = new THREE.HemisphereLight(0x8beeff, 0x3e326e, 1.1);
 scene.add(hemiLight);
 
 export const keyLight = new THREE.DirectionalLight(0xfff4d6, 1.55);
 keyLight.position.set(160, 260, 120);
 scene.add(keyLight);
+
+export const underKeyLight = new THREE.DirectionalLight(0xdff2ff, 1.35);
+underKeyLight.position.set(-140, -260, -100);
+scene.add(underKeyLight);
+
+export const underRimLight = new THREE.DirectionalLight(0x80f0ff, 0.65);
+underRimLight.position.set(140, -140, 180);
+scene.add(underRimLight);
 
 export const neonRimCyan = new THREE.DirectionalLight(PALETTE.cyan, 0.85);
 neonRimCyan.position.set(-220, 120, -180);

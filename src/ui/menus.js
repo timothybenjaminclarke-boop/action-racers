@@ -3,6 +3,7 @@ import { COURSES, GRAND_PRIXS, GP_POINTS_BY_RANK } from '../data/courses.js';
 import { CAR_SCHEMES } from '../data/vehicles.js';
 import {
   state,
+  isTimeTrial,
   isLocal2P,
   isOnline2P,
   getLocalPrimaryRacer,
@@ -17,6 +18,7 @@ import {
   isCarUnlocked,
   getCarUnlockReason,
   recordCarWin,
+  recordTimeTrial,
   isCourseUnlocked,
   getNextUnlockedCourseIdx,
   markInstructionsSeen,
@@ -156,9 +158,16 @@ export function renderCoursePicker() {
     btn.dataset.courseIdx = String(idx);
     btn.setAttribute('aria-pressed', String(idx === state.currentCourseIdx));
     btn.disabled = !unlocked;
+    const pb = state.progress.bestTimes?.[c.id];
+    const pbTag = (state.raceMode === 'tt' && unlocked)
+      ? (pb
+        ? `<span class="course-btn-pb">★ ${formatTime(pb.total)}</span>`
+        : '<span class="course-btn-pb empty">NO RECORD</span>')
+      : '';
     btn.innerHTML = `
       <span class="course-btn-issue">${c.issueLabel}</span>
       <span class="course-btn-name">${unlocked ? c.shortName : '🔒 LOCKED'}</span>
+      ${pbTag}
     `;
     btn.addEventListener('click', () => {
       if (!unlocked) return;
@@ -179,10 +188,14 @@ export function renderCoursePicker() {
 
 export function setRaceMode(mode) {
   state.raceMode = mode;
+  if (mode === 'tt' && state.mpMode !== '1p') {
+    hooks.setMultiplayerMode?.('1p');
+  }
   dom.tabModeGpEl.setAttribute('aria-pressed', String(mode === 'gp'));
   dom.tabModeSingleEl.setAttribute('aria-pressed', String(mode === 'single'));
+  if (dom.tabModeTtEl) dom.tabModeTtEl.setAttribute('aria-pressed', String(mode === 'tt'));
   dom.gpPickerEl.hidden = mode !== 'gp';
-  dom.coursePickerEl.hidden = mode !== 'single';
+  dom.coursePickerEl.hidden = mode === 'gp';
   if (mode === 'gp') {
     const gp = GRAND_PRIXS[state.selectedGpIdx];
     if (gp && !gp.courseIndices.includes(state.currentCourseIdx)) {
@@ -193,7 +206,7 @@ export function setRaceMode(mode) {
     renderCoursePicker();
   }
   updateStartButtonLabel();
-  sendOnlineLobbyState();
+  if (mode !== 'tt') sendOnlineLobbyState();
 }
 
 export function renderCarTierTabs() {
@@ -352,7 +365,9 @@ export function updateStartButtonLabel() {
     dom.btnStartEl.textContent = state.raceMode === 'gp' ? 'START 2P CUP!' : 'START 2P RACE!';
     return;
   }
-  if (state.raceMode === 'gp') {
+  if (state.raceMode === 'tt') {
+    dom.btnStartEl.textContent = 'START TIME TRIAL!';
+  } else if (state.raceMode === 'gp') {
     const gp = GRAND_PRIXS[state.selectedGpIdx];
     dom.btnStartEl.textContent = `PLAY ${gp ? gp.name : 'GRAND PRIX'}!`;
   } else {
@@ -496,7 +511,7 @@ export function showFinishScreen(getSortedRacersFn) {
 
   const unlockMessages = [];
   let progressDirty = false;
-  if (primaryRank === 1 && !state.adminMode && !state.sessionTaintedByAdmin) {
+  if (primaryRank === 1 && !isTimeTrial() && !state.adminMode && !state.sessionTaintedByAdmin) {
     const hadCarWin = Boolean(state.progress.wonCars[primaryCarScheme.id]);
     const carMsg = recordCarWin(state.progress, CAR_SCHEMES, primaryCarScheme.id, {
       adminMode: state.adminMode,
@@ -520,6 +535,8 @@ export function showFinishScreen(getSortedRacersFn) {
     tr.appendChild(td);
   };
 
+  const headCol1 = document.querySelector('#results-head-row th:nth-child(1)');
+  const headCol2 = document.querySelector('#results-head-row th:nth-child(2)');
   const timeColTh = document.querySelector('#results-head-row th:nth-child(3)');
   const formatRacerGapOrTime = (r) => {
     if (r.finished) return formatTime(r.finishTime);
@@ -530,7 +547,63 @@ export function showFinishScreen(getSortedRacersFn) {
     return 'DNF';
   };
 
-  if (state.gpSession.active) {
+  if (isTimeTrial()) {
+    if (headCol1) headCol1.textContent = 'LAP';
+    if (headCol2) headCol2.textContent = 'SPLIT';
+    if (timeColTh) timeColTh.textContent = 'NOTE';
+    dom.finishGpLogoEl.hidden = true;
+    dom.thPtsEl.hidden = true;
+    dom.thTotalEl.hidden = true;
+
+    const totalTime = primary.finishTime > 0 ? primary.finishTime : state.raceElapsed;
+    const splits = state.ttLapTimes.length > 0 ? [...state.ttLapTimes] : [totalTime];
+    const bestLapTime = Math.min(...splits);
+    const bestLapIdx = splits.indexOf(bestLapTime);
+
+    const ttRes = recordTimeTrial(
+      state.progress,
+      COURSES,
+      CAR_SCHEMES,
+      state.currentCourse.id,
+      totalTime,
+      bestLapTime,
+      primaryCarScheme.id,
+      { adminMode: state.adminMode, sessionTaintedByAdmin: state.sessionTaintedByAdmin }
+    );
+    if (ttRes.saved) progressDirty = true;
+
+    kickerEl.textContent = `TIME TRIAL • ${state.currentCourse.shortName}`;
+    titleEl.textContent = formatTime(totalTime);
+    if (state.adminMode || state.sessionTaintedByAdmin) {
+      subEl.textContent = `${primaryCarScheme.name} • BEST LAP ${formatTime(bestLapTime)} • ADMIN RUN`;
+    } else if (ttRes.isNewTotal) {
+      const impStr = ttRes.deltaTotal !== null ? ` (${ttRes.deltaTotal.toFixed(2)}s FASTER!)` : '';
+      subEl.textContent = `★ NEW TRACK RECORD!${impStr}`;
+      unlockMessages.push(`★ NEW PERSONAL BEST ON ${state.currentCourse.shortName}: ${formatTime(totalTime)}!`);
+    } else if (ttRes.isNewLap) {
+      subEl.textContent = `★ NEW BEST LAP: ${formatTime(bestLapTime)} • PB ${formatTime(ttRes.prevTotal)}`;
+      unlockMessages.push(`★ NEW BEST LAP: ${formatTime(bestLapTime)}!`);
+    } else {
+      const diff = ttRes.deltaTotal !== null ? ` (+${ttRes.deltaTotal.toFixed(2)}s vs PB)` : '';
+      subEl.textContent = `PB: ${formatTime(ttRes.prevTotal)}${diff}`;
+    }
+
+    splits.forEach((lapSec, idx) => {
+      const tr = document.createElement('tr');
+      if (idx === bestLapIdx) tr.className = 'is-player';
+      appendCell(tr, `LAP ${idx + 1}`);
+      appendCell(tr, formatTime(lapSec), idx === bestLapIdx);
+      appendCell(tr, idx === bestLapIdx ? '★ BEST LAP' : '');
+      tbody.appendChild(tr);
+    });
+
+    const nextIdx = getNextUnlockedCourseIdx(state.progress, COURSES, GRAND_PRIXS, state.currentCourseIdx, state.adminMode);
+    dom.btnNextCourseEl.textContent = `NEXT: ${COURSES[nextIdx].shortName} ►`;
+    dom.btnNextCourseEl.dataset.action = 'next-single';
+    playAgainBtn.hidden = false;
+  } else if (state.gpSession.active) {
+    if (headCol1) headCol1.textContent = 'POS';
+    if (headCol2) headCol2.textContent = 'RACER';
     const gp = GRAND_PRIXS[state.gpSession.gpIdx];
     const racePtsMap = {};
     sorted.forEach((r, idx) => {
@@ -639,6 +712,8 @@ export function showFinishScreen(getSortedRacersFn) {
       playAgainBtn.hidden = true;
     }
   } else {
+    if (headCol1) headCol1.textContent = 'POS';
+    if (headCol2) headCol2.textContent = 'RACER';
     if (timeColTh) timeColTh.textContent = 'TIME';
     dom.finishGpLogoEl.hidden = true;
     dom.thPtsEl.hidden = true;
@@ -829,7 +904,7 @@ export function handleResetSaveClick(btn) {
   } catch {
     // ignore storage errors
   }
-  state.progress = { unlockedGpMax: 0, unlockedCarTierMax: 0, wonGps: [], wonCars: {} };
+  state.progress = { unlockedGpMax: 0, unlockedCarTierMax: 0, wonGps: [], wonCars: {}, bestTimes: {} };
   state.selectedGpIdx = 0;
   state.selectedCarTierTab = 0;
   selectPlayerCarScheme(0, false, 0);

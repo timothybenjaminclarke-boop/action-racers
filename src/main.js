@@ -4,6 +4,7 @@ import { COURSES, GRAND_PRIXS } from './data/courses.js';
 import { CAR_SCHEMES, RACER_DEFS } from './data/vehicles.js';
 import {
   state,
+  isTimeTrial,
   isLocal2P,
   isOnline2P,
   getLocalPrimaryRacer,
@@ -533,6 +534,8 @@ function resetRace(useCarryoverGrid = false) {
   state.localSoloRacerIdx = 0;
   state.driftBubbleCooldown = 0;
   state.boostBubbleCooldown = 0;
+  state.ttLapStart = 0;
+  state.ttLapTimes = [];
   // Clear stale remote snapshots so Host rematches NEVER read previous race finish flags!
   state.online.remoteTargets = {};
   resetHudCache();
@@ -556,13 +559,14 @@ function resetRace(useCarryoverGrid = false) {
   assignRivalCarsForEvent();
   updateGpHUD();
 
+  const ttMode = isTimeTrial();
   state.racers.forEach((r) => {
     const slotIdx = Math.max(0, Math.min(3, order.indexOf(r.id)));
     const slot = gridSlots[slotIdx];
     if (r === primary) playerGridSlot = slotIdx + 1;
 
-    r.u = slot.u;
-    r.lat = slot.lat;
+    r.u = ttMode ? gridSlots[0].u : slot.u;
+    r.lat = ttMode ? 0 : slot.lat;
     r.latVel = 0;
     r.relYaw = 0;
     r.deckElev = 0;
@@ -641,13 +645,13 @@ function resetRace(useCarryoverGrid = false) {
     r.lapCooldown = 0;
     r.invulnTimer = 0;
     r.lap = 1;
-    r.totalProgress = slot.prog;
-    r.finished = false;
+    r.totalProgress = (ttMode && r !== primary) ? -99 : (ttMode ? gridSlots[0].prog : slot.prog);
+    r.finished = ttMode && r !== primary;
     r.finishTime = 0;
     r.bumpCooldown = 0;
     r.padCooldown = 0;
     r.aiTargetLat = slot.lat;
-    r.visual.root.visible = true;
+    r.visual.root.visible = !ttMode || r === primary;
     if (r.visual.gliderWings) r.visual.gliderWings.visible = false;
     if (r.visual.shieldMesh) r.visual.shieldMesh.visible = false;
     if (r.visual.iceBlockMesh) r.visual.iceBlockMesh.visible = false;
@@ -660,10 +664,13 @@ function resetRace(useCarryoverGrid = false) {
   if (state.courseFeatures.grappleBeamMesh) state.courseFeatures.grappleBeamMesh.visible = false;
   if (state.courseFeatures.grappleBeamMeshP2) state.courseFeatures.grappleBeamMeshP2.visible = false;
 
-  // Reset hazard respawn timers & item boxes cleanly
+  // Reset hazard respawn timers & item boxes cleanly (item boxes hidden in solo Time Trial)
   state.courseFeatures.battleSweeps.forEach((bs) => { bs.respawnTimer = 0; if (bs.group) bs.group.visible = true; });
   state.courseFeatures.rollingAsteroids.forEach((ra) => { ra.respawnTimer = 0; if (ra.group) ra.group.visible = true; });
-  state.itemBoxes.forEach((b) => { b.respawnTimer = 0; if (b.pivot) b.pivot.visible = true; });
+  state.itemBoxes.forEach((b) => {
+    b.respawnTimer = ttMode ? 99999 : 0;
+    if (b.pivot) b.pivot.visible = !ttMode;
+  });
   clearTransientRaceFX();
   updatePowerupHUD();
 
@@ -703,11 +710,13 @@ function resetRace(useCarryoverGrid = false) {
   sound.startMusic(state.currentCourseIdx);
 
   setCaption(
-    state.gpSession.active ? `${GRAND_PRIXS[state.gpSession.gpIdx].name} • ${state.gpSession.raceIdx + 1}/4` : state.currentCourse.coverTitle,
-    state.currentCourse.mechanicHint || state.currentCourse.coverSub || 'GET READY!',
+    ttMode
+      ? `TIME TRIAL • ${state.currentCourse.shortName}`
+      : (state.gpSession.active ? `${GRAND_PRIXS[state.gpSession.gpIdx].name} • ${state.gpSession.raceIdx + 1}/4` : state.currentCourse.coverTitle),
+    ttMode ? 'BEAT YOUR BEST TIME!' : (state.currentCourse.mechanicHint || state.currentCourse.coverSub || 'GET READY!'),
     4.2
   );
-  announceSR(`${state.currentCourse.coverTitle}. Starting ${ordinal(playerGridSlot)}.`);
+  announceSR(ttMode ? `Time trial on ${state.currentCourse.coverTitle}.` : `${state.currentCourse.coverTitle}. Starting ${ordinal(playerGridSlot)}.`);
   snapCameraToPlayer();
 }
 
@@ -746,6 +755,7 @@ bindMenuHooks({
   resetRace,
   clearAllInputs,
   updateCameraAspects,
+  setMultiplayerMode,
 });
 bindOnlineHooks({
   applyCarLivery,
@@ -885,6 +895,7 @@ document.getElementById('welcome-title')?.addEventListener('click', (e) => {
 
 dom.tabModeGpEl?.addEventListener('click', () => { sound.init(); setRaceMode('gp'); });
 dom.tabModeSingleEl?.addEventListener('click', () => { sound.init(); setRaceMode('single'); });
+dom.tabModeTtEl?.addEventListener('click', () => { sound.init(); setRaceMode('tt'); });
 
 dom.tabMp1pEl?.addEventListener('click', () => { sound.init(); setMultiplayerMode('1p'); });
 dom.tabMpLocal2pEl?.addEventListener('click', () => { sound.init(); setMultiplayerMode('local2p'); });
@@ -1403,18 +1414,20 @@ function animate() {
         updateAIRacer(state.racers[2], dt);
         updateAIRacer(state.racers[3], dt);
       } else {
-        // 1P Solo
+        // 1P Solo (or solo Time Trial with no AI rivals)
         const p1Ctrl = pollGamepadControls(0, keys, getLocalPrimaryRacer());
         updatePlayerPhysics(dt, p1Ctrl);
-        const primary = getLocalPrimaryRacer();
-        for (const r of state.racers) {
-          if (r !== primary) updateAIRacer(r, dt);
+        if (!isTimeTrial()) {
+          const primary = getLocalPrimaryRacer();
+          for (const r of state.racers) {
+            if (r !== primary) updateAIRacer(r, dt);
+          }
         }
       }
 
       // Use synced raceElapsed for course hazards so Online 2P hazards stay in phase!
       updateCourseFeatures(dt, state.raceElapsed);
-      resolveCarCollisions(false);
+      if (!isTimeTrial()) resolveCarCollisions(false);
       updatePowerupWorld(dt, state.raceElapsed);
       updateFX(dt);
       updateCamera(dt, state.totalTime);
@@ -1436,9 +1449,13 @@ function animate() {
       );
     }
   } else if (state.gameState === 'finished') {
-    // Cool-down victory lap (AI drives all cars smoothly, FX finish draining cleanly)
-    for (const r of state.racers) updateAIRacer(r, dt);
-    resolveCarCollisions(true);
+    // Cool-down victory lap (AI drives active cars smoothly, FX finish draining cleanly)
+    const primary = getLocalPrimaryRacer();
+    for (const r of state.racers) {
+      if (isTimeTrial() && r !== primary) continue;
+      updateAIRacer(r, dt);
+    }
+    if (!isTimeTrial()) resolveCarCollisions(true);
     updateFX(dt);
     updateCamera(dt, state.totalTime);
     drawSpeedLines(0, state.totalTime, 0);

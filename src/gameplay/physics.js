@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PALETTE, TOTAL_LAPS, SHORTCUT_WIDTH, DRIFT_TIER1_TIME, DRIFT_TIER2_TIME, DRIFT_TIER3_TIME } from '../config/constants.js';
 import {
   state,
+  isTimeTrial,
   isLocal2P,
   isOnline2P,
   getLocalPrimaryRacer,
@@ -38,6 +39,7 @@ import {
   updateDirectionHUD,
   announceSR,
   ordinal,
+  formatTime,
 } from '../ui/hud.js';
 import {
   snapCameraToPlayer,
@@ -319,6 +321,7 @@ export function triggerAirborne(r, fromShortcut = false, fromCrest = false, from
   r.grappleActive = false;
   r.activeGrappleAnchor = null;
   r.recoveryState = 'airborne';
+  if (r.visual?.root) r.visual.root.visible = true;
   r.airTime = 0;
   r.airOriginY = r.worldPos.y;
   r.airOriginH = r.worldPos.dot(airUp);
@@ -397,6 +400,8 @@ export function updateFallAndRecovery(r, dt, ctrl = null) {
 
   if (r.recoveryState === 'airborne') {
     r.airTime += dt;
+    if (r.invulnTimer > 0) r.invulnTimer = Math.max(0, r.invulnTimer - dt);
+    if (r.visual?.root) r.visual.root.visible = true;
     if (r.glideTimer > 0) r.glideTimer = Math.max(0, r.glideTimer - dt);
     if (r.microStunTimer > 0) r.microStunTimer = Math.max(0, r.microStunTimer - dt);
 
@@ -900,8 +905,8 @@ export function handleSegmentPortalWarp(r, prevU) {
   const choseRight = r.lat >= 0;
   const prevLatOffset = THREE.MathUtils.clamp((Math.abs(r.lat) - 7.35) * 0.45, -2.8, 2.8);
 
-  // Snap cleanly just past the arrival portal arch of the destination floating cosmic street!
-  let destU = (newSeg / numSegs) + 0.007 + overshoot;
+  // Snap cleanly past the arrival portal arch & curtain so camera never starts behind the portal!
+  let destU = (newSeg / numSegs) + 0.011 + overshoot;
   const nextInfo = getRoadDeckInfo(destU);
   const aheadSplitInfo = getRoadDeckInfo(Math.min((newSeg + 1) / numSegs - 0.006, destU + 0.045));
   if (!isAnyHumanRacer(r)) r.aiSplitChoice = choseRight ? 1 : -1;
@@ -2319,9 +2324,14 @@ export function handlePlayerLapCrossing(r, prevU, ds) {
 
   const completedLaps = Math.floor(r.totalProgress + 0.08);
   if (completedLaps >= TOTAL_LAPS && !r.finished) {
+    if (isTimeTrial() && r === getLocalPrimaryRacer()) {
+      const splitTime = Math.max(0.01, state.raceElapsed - state.ttLapStart);
+      state.ttLapStart = state.raceElapsed;
+      state.ttLapTimes.push(splitTime);
+    }
     r.finished = true;
     r.finishTime = state.raceElapsed;
-    spawnComicBubble('SUPER!', r.worldPos, 'action', 1.35);
+    spawnComicBubble(isTimeTrial() ? 'FINISH!' : 'SUPER!', r.worldPos, 'action', 1.35);
     if (isOnline2P()) {
       sendOnlineMsg({ type: 'event', kind: 'finish', racerIdx: state.racers.indexOf(r), finishTime: state.raceElapsed });
     }
@@ -2340,6 +2350,13 @@ export function handlePlayerLapCrossing(r, prevU, ds) {
       _showFinishScreen?.();
     }
   } else if (completedLaps >= r.lap && r.lap < TOTAL_LAPS) {
+    let ttSplitStr = '';
+    if (isTimeTrial() && r === getLocalPrimaryRacer()) {
+      const splitTime = Math.max(0.01, state.raceElapsed - state.ttLapStart);
+      state.ttLapStart = state.raceElapsed;
+      state.ttLapTimes.push(splitTime);
+      ttSplitStr = ` • ${formatTime(splitTime)}`;
+    }
     r.lap = completedLaps + 1;
     r.lapCooldown = 2.6;
     sound.playTone(659.25, 0.15, 'square', 0.16);
@@ -2357,11 +2374,16 @@ export function handlePlayerLapCrossing(r, prevU, ds) {
 
     const tag = isLocal2P() ? (r === state.racers[0] ? 'P1 ' : 'P2 ') : '';
     if (r.lap === TOTAL_LAPS) {
-      showCallout(`${tag}FINAL LAP!`, 1.25);
-      if (r === getLocalPrimaryRacer()) setCaption('FINAL LAP', '1 LAP TO GO!', 3.2);
+      showCallout(`${tag}FINAL LAP!${ttSplitStr}`, 1.25);
+      if (r === getLocalPrimaryRacer()) {
+        setCaption('FINAL LAP', ttSplitStr ? `LAP 2 SPLIT${ttSplitStr}` : '1 LAP TO GO!', 3.2);
+      }
       announceSR(`${tag}Final lap.`);
     } else {
-      showCallout(`${tag}LAP ${r.lap}/${TOTAL_LAPS}`, 1.05);
+      showCallout(`${tag}LAP ${r.lap}/${TOTAL_LAPS}${ttSplitStr}`, 1.05);
+      if (ttSplitStr && r === getLocalPrimaryRacer()) {
+        setCaption(`LAP ${r.lap - 1} SPLIT`, formatTime(state.ttLapTimes[state.ttLapTimes.length - 1]), 2.6);
+      }
       announceSR(`${tag}Lap ${r.lap} of ${TOTAL_LAPS}.`);
     }
   }
