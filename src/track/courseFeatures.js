@@ -658,7 +658,6 @@ export function buildCourseFeatures(course) {
   if (course.grappleAnchors) {
     const pylonMat = toonMat(0x161824);
     const batGoldMat = new THREE.MeshBasicMaterial({ color: PALETTE.yellow });
-    const arcMat = new THREE.MeshBasicMaterial({ color: 0xffca28, transparent: true, opacity: 0.34, side: THREE.DoubleSide, depthWrite: false });
     course.grappleAnchors.forEach((ga) => {
       const midU = (ga.start + ga.end) * 0.5;
       const f = sampleTrack(midU);
@@ -677,17 +676,6 @@ export function buildCourseFeatures(course) {
       g.add(tower, beacon, core);
       worldGroup.add(g);
       state.animatedGlobes.push(beacon);
-
-      // Luminous road zone markers showing where to initiate Bat-Grapple Drift!
-      for (let k = 0; k <= 5; k++) {
-        const uMk = THREE.MathUtils.lerp(ga.start, ga.end, k / 5);
-        const fm = sampleTrack(uMk);
-        const strip = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 4.0), arcMat);
-        strip.position.copy(fm.pos).addScaledVector(fm.right, ga.side * (halfW - 3.6)).addScaledVector(fm.up, 0.18);
-        strip.quaternion.copy(makeTrackQuaternion(fm));
-        strip.rotateX(-Math.PI / 2);
-        worldGroup.add(strip);
-      }
 
       state.courseFeatures.grappleAnchors.push({
         ...ga,
