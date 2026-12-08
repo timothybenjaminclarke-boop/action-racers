@@ -16,6 +16,7 @@ import {
   saveProgress,
   completeIntroTrack,
   isGpUnlocked,
+  isCarTierUnlocked,
   isCarUnlocked,
   getCarUnlockReason,
   getSuperCarForCup,
@@ -39,7 +40,7 @@ import {
   updatePowerupHUD,
 } from './hud.js';
 import { sendOnlineMsg, sendOnlineLobbyState } from '../net/onlineMultiplayer.js';
-import { DRIVE_CLASSES, ABILITY_VERBS, pipsFromStats, starsForTier } from '../utils/carClass.js';
+import { DRIVE_CLASSES, ABILITY_VERBS, LEAGUE_SLOTS, pipsFromStats, starsForTier } from '../utils/carClass.js';
 
 let hooks = {};
 export function bindMenuHooks(h) {
@@ -128,16 +129,17 @@ export function syncOverlayInert() {
 // the starter progression (first Cup + starter car) so a friend is never shown an all-locked menu.
 // One padlock logo for everything locked; hovering or focusing the tile reveals how to unlock it
 const LOCK_SVG = '<svg class="lock-logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><rect x="4" y="10" width="16" height="11" rx="2.5" fill="currentColor"/><circle cx="12" cy="15.2" r="1.7" fill="#0b1230"/></svg>';
-function lockedTileHtml(hint) {
-  return `<span class="lock-face">${LOCK_SVG}</span><span class="lock-hint">${hint}</span>`;
+function lockedTileHtml(hint, caption = '') {
+  const cap = caption ? `<span class="lock-caption">${caption}</span>` : '';
+  return `<span class="lock-face">${LOCK_SVG}${cap}</span><span class="lock-hint">${hint}</span>`;
 }
 // Locked tiles stay focusable (aria-disabled, not disabled) so hover and keyboard focus can show the hint
-function markLocked(btn, label, hint) {
+function markLocked(btn, label, hint, caption = '') {
   btn.classList.add('lock-tile');
   btn.setAttribute('aria-disabled', 'true');
   btn.setAttribute('aria-label', `${label}, locked. ${hint}`);
   btn.title = hint;
-  btn.innerHTML = lockedTileHtml(hint);
+  btn.innerHTML = lockedTileHtml(hint, caption);
 }
 
 function gateProgress() {
@@ -308,11 +310,48 @@ export function setRaceMode(mode) {
   if (mode !== 'tt') sendOnlineLobbyState();
 }
 
+const titleCaseCup = (name) => String(name).toLowerCase().replace(/\b\w/g, (ch) => ch.toUpperCase());
+
+// League tabs: one league per Grand Prix, stepping up in power; the last tab is the ultimate car
 export function renderCarTierTabs() {
-  const buttons = dom.carTierTabsEl.querySelectorAll('button[data-class]');
+  const prog = gateProgress();
+  const buttons = dom.carTierTabsEl.querySelectorAll('button[data-league]');
   buttons.forEach((btn) => {
-    btn.setAttribute('aria-pressed', String(btn.dataset.class === state.selectedCarClassTab));
+    const t = Number(btn.dataset.league);
+    const gp = GRAND_PRIXS[t];
+    if (gp) btn.textContent = `L${t + 1} · ${titleCaseCup(gp.name).replace(' Cup', '').toUpperCase()}`;
+    const open = t === 4
+      ? CAR_SCHEMES.some((sc) => sc.tier === 4 && isCarUnlocked(prog, CAR_SCHEMES, sc, state.adminMode))
+      : state.adminMode || (prog.introCompleted && isCarTierUnlocked(prog, t, false));
+    btn.setAttribute('aria-pressed', String(t === state.selectedLeagueTab));
+    btn.classList.toggle('locked', !open);
+    btn.title = open ? '' : (t === 4
+      ? 'Win all 4 cups and a race with every other car'
+      : (t === 0 ? 'Finish the intro track' : `Win the ${titleCaseCup(GRAND_PRIXS[t - 1].name)} to open`));
   });
+}
+
+// One line under the tabs saying what this league is and how its cars unlock
+function leagueNoteText(t) {
+  const prog = gateProgress();
+  if (t === 4) {
+    const fin = CAR_SCHEMES.find((sc) => sc.tier === 4);
+    if (!fin) return '';
+    return isCarUnlocked(prog, CAR_SCHEMES, fin, state.adminMode)
+      ? `★ ${fin.name} unlocked: the ultimate car.`
+      : `★ The ultimate car. ${getCarUnlockReason(prog, CAR_SCHEMES, fin)}.`;
+  }
+  const gp = GRAND_PRIXS[t];
+  const cup = gp ? titleCaseCup(gp.name) : `League ${t + 1}`;
+  const head = `League ${t + 1} · ${cup} cars`;
+  if (!state.adminMode && !(prog.introCompleted && isCarTierUnlocked(prog, t, false))) {
+    return `${head} — ${t === 0 ? 'finish the intro track' : `win the ${titleCaseCup(GRAND_PRIXS[t - 1].name)}`} to open this league.`;
+  }
+  const sup = CAR_SCHEMES.find((sc) => sc.tier === t && sc.unlockGpId);
+  if (sup && !state.adminMode && !prog.wonGps.includes(sup.unlockGpId)) {
+    return `${head} — win the ${cup} to unlock ${sup.name}${t < 3 ? ` and open League ${t + 2}` : ''}.`;
+  }
+  return `${head} — all unlocked.`;
 }
 
 export function syncP2GarageTabsUI() {
@@ -340,14 +379,10 @@ export function syncP2GarageTabsUI() {
 
 export function renderCarPicker() {
   const prevCarIdx = document.activeElement?.dataset?.carIdx;
-  // Never hide the active slot's car behind a stale class filter (e.g. after switching P1/P2)
-  const activeScheme = CAR_SCHEMES[state.garageActiveSlot === 1 ? state.selectedCarIdxP2 : state.selectedCarIdx];
-  if (state.selectedCarClassTab !== 'all' && activeScheme && activeScheme.driveClass !== state.selectedCarClassTab
-    && !state.garageFilterChosen) {
-    state.selectedCarClassTab = 'all';
-  }
-  state.garageFilterChosen = false;
   renderCarTierTabs();
+  const noteEl = document.getElementById('garage-league-note');
+  if (noteEl) noteEl.textContent = leagueNoteText(state.selectedLeagueTab);
+  dom.carPickerEl.classList.toggle('league-grid', state.selectedLeagueTab < 4);
   syncP2GarageTabsUI();
   dom.carPickerEl.innerHTML = '';
 
@@ -360,8 +395,12 @@ export function renderCarPicker() {
     return html;
   };
 
-  CAR_SCHEMES.forEach((scheme, idx) => {
-    if (state.selectedCarClassTab !== 'all' && scheme.driveClass !== state.selectedCarClassTab) return;
+  // Cars of the chosen league, in a fixed type order: All-Rounder, Bruiser, Drifter, Super-Powered
+  const leagueCars = CAR_SCHEMES
+    .map((scheme, idx) => ({ scheme, idx }))
+    .filter(({ scheme }) => scheme.tier === state.selectedLeagueTab)
+    .sort((a, b) => LEAGUE_SLOTS.indexOf(a.scheme.driveClass) - LEAGUE_SLOTS.indexOf(b.scheme.driveClass));
+  leagueCars.forEach(({ scheme, idx }) => {
     const unlocked = isCarUnlocked(gateProgress(), CAR_SCHEMES, scheme, state.adminMode);
     const won = Boolean(state.progress.wonCars[scheme.id]);
     const btn = document.createElement('button');
@@ -407,7 +446,7 @@ export function renderCarPicker() {
 
     if (!unlocked) {
       const reason = getCarUnlockReason(gateProgress(), CAR_SCHEMES, scheme);
-      markLocked(btn, scheme.name, reason);
+      markLocked(btn, scheme.name, reason, `${cls.icon} ${cls.label}`);
     }
     btn.addEventListener('click', () => {
       if (!unlocked) return;
@@ -531,7 +570,8 @@ export function setMenuStep(step, preferredTierTab = null) {
     state.garageActiveSlot = (state.mpMode === 'online2p' && state.online.role === 'guest') ? 1 : 0;
     assignRivalCarsForEvent();
     positionGarageShowroom();
-    if (preferredTierTab !== null) state.selectedCarClassTab = 'all';
+    const currentIdx = state.garageActiveSlot === 1 ? state.selectedCarIdxP2 : state.selectedCarIdx;
+    state.selectedLeagueTab = preferredTierTab !== null ? preferredTierTab : (CAR_SCHEMES[currentIdx]?.tier || 0);
     renderCarPicker();
     updateStartButtonLabel();
     document.getElementById('car-step-title')?.focus();

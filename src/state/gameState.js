@@ -102,8 +102,7 @@ export const state = {
   isIntroMode: false,
   intro: null,
   selectedGpIdx: 0,
-  selectedCarClassTab: 'all',
-  garageFilterChosen: false,
+  selectedLeagueTab: 0,
   ttLapStart: 0,
   ttLapTimes: [],
   gpSession: {

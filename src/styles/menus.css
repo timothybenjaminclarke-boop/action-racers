@@ -961,3 +961,14 @@ kbd {
 .car-card[aria-pressed="true"] .car-class-chip { background: var(--ink); color: var(--yellow); }
 .car-card-role { text-transform: none; letter-spacing: 0; font-weight: 700; font-size: 0.72rem; }
 .car-picker { max-height: min(62vh, 560px); overflow-y: auto; padding: 4px 6px 4px 4px; }
+
+/* League garage: four cars per league in a fixed type order */
+.car-picker.league-grid { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 760px) { .car-picker.league-grid { grid-template-columns: repeat(2, 1fr); } }
+.garage-league-note {
+  margin: 0 0 10px; padding: 6px 10px; font-size: 0.8rem; font-weight: 800;
+  color: var(--cream); background: rgba(19, 28, 66, 0.7); border-left: 4px solid var(--yellow);
+}
+.lock-tile .lock-face { display: grid; justify-items: center; gap: 6px; }
+.lock-caption { font-size: 0.66rem; font-weight: 900; letter-spacing: 0.05em; color: rgba(255, 244, 214, 0.7); }
+.car-picker.league-grid .lock-tile { min-height: 190px; }
