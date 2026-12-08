@@ -4,7 +4,7 @@ import { COURSES, GRAND_PRIXS } from '../src/data/courses.js';
 
 const monorail = COURSES.find((c) => c.id === 'monorail');
 const mono = monorail.monorail;
-const L = 2312; // measured track length (m)
+const L = 2663; // measured track length (m)
 
 describe('Monorail Junction train', () => {
   it('replaces Phantom Nexus in the same slot and cup', () => {

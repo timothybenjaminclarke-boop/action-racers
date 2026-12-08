@@ -153,18 +153,22 @@ export function pickWeightedPowerup(racer) {
   }
   const sorted = _getSortedRacers();
   const rank = sorted.findIndex((x) => x.id === racer.id) + 1;
+  // Bucket by how far back you are in the field, so the same rules work for any number of cars
+  const field = Math.max(2, sorted.length);
+  const back = (rank - 1) / (field - 1); // 0 = leader, 1 = last
+  const bucket = rank === 1 ? 1 : (back <= 0.4 ? 2 : (back <= 0.75 ? 3 : 4));
   let pool;
-  if (rank === 1) {
+  if (bucket === 1) {
     // 1ST PLACE: Defensive / modest items only (no heavy attacks or mega warps!)
     pool = ['KRYPTONITE', 'KRYPTONITE', 'KRYPTONITE', 'SONIC_BOOM', 'SOLAR_SURGE'];
-  } else if (rank === 2) {
-    // 2ND PLACE: Balanced tactical duel items
+  } else if (bucket === 2) {
+    // FRONT-RUNNERS: Balanced tactical duel items
     pool = ['HEAT_VISION', 'HEAT_VISION', 'ICE_BREATH', 'SUPER_MAGNET', 'KRYPTONITE', 'SONIC_BOOM', 'SOLAR_SURGE'];
-  } else if (rank === 3) {
-    // 3RD PLACE: Strong offensive & speed comeback items
+  } else if (bucket === 3) {
+    // MID-PACK: Strong offensive & speed comeback items
     pool = ['HEAT_VISION', 'METEOR_BARRAGE', 'METEOR_BARRAGE', 'SUPER_MAGNET', 'ICE_BREATH', 'SOLAR_SURGE', 'PHANTOM_WARP'];
   } else {
-    // 4TH PLACE: Maximum potency comeback arsenal!
+    // BACK OF THE FIELD: Maximum potency comeback arsenal!
     pool = ['PHANTOM_WARP', 'PHANTOM_WARP', 'METEOR_BARRAGE', 'METEOR_BARRAGE', 'SOLAR_SURGE', 'SUPER_MAGNET'];
   }
   const chosenId = pool[Math.floor(Math.random() * pool.length)];
@@ -435,8 +439,9 @@ export function activatePowerup(r, fromRemote = false) {
   }
   const sortedNow = _getSortedRacers();
   const rank = sortedNow.findIndex((x) => x.id === r.id) + 1;
-  // Potency scales cleanly with rank: 1st = 0.65x (modest), 2nd = 0.85x, 3rd = 1.05x, 4th = 1.25x (strong comeback!)
-  const potency = [0.65, 0.85, 1.05, 1.25][Math.min(3, Math.max(0, rank - 1))];
+  // Potency scales with how far back you are: leader 0.65x (modest) up to last place 1.25x (strong comeback)
+  const fieldSize = Math.max(2, sortedNow.length);
+  const potency = 0.65 + 0.6 * Math.min(1, Math.max(0, (rank - 1) / (fieldSize - 1)));
   r.heldPowerup = null;
   const f = sampleDirectedTrack(r.u, r.dir || 1);
   const carForward = f.tan.clone().multiplyScalar(Math.cos(r.relYaw || 0))

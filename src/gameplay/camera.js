@@ -318,9 +318,10 @@ export function updateCamera(dt, elapsed) {
 
     if (state.menuStep === 'car') {
       // Heroic 3D Garage showroom turntable framed ABOVE the bottom-docked garage cards!
-      const showcaseRacer = (state.garageActiveSlot === 1 && state.racers[1])
-        ? state.racers[1]
-        : primary;
+      const mySlotRacer = (state.mpMode === 'online2p' && state.online.role === 'guest')
+        ? state.racers[Math.max(1, state.online.seat || 1)]
+        : state.racers[1];
+      const showcaseRacer = (state.garageActiveSlot === 1 && mySlotRacer) ? mySlotRacer : primary;
       if (!showcaseRacer) return;
       // Gentle sway across the car's front three-quarter view instead of a full 360 orbit: the camera
       // stays over the road (never inside roadside scenery that hid the car on some tracks), sits

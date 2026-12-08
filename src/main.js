@@ -8,6 +8,8 @@ import {
   isTimeTrial,
   isLocal2P,
   isOnline2P,
+  onlineSeat,
+  onlineHumanSeats,
   getLocalPrimaryRacer,
   isLocalHumanRacer,
   addCameraShake,
@@ -149,6 +151,7 @@ import {
   setMultiplayerMode,
   tickOnlineNetworkSend,
   bindOnlineHooks,
+  broadcastRoster,
 } from './net/onlineMultiplayer.js';
 import { createInputController } from './utils/inputState.js';
 import { resetCarnival, buildCarnivalPadRings, updateCarnival } from './track/carnival.js';
@@ -589,16 +592,17 @@ function resetRace(useCarryoverGrid = false) {
   const finishU = (state.currentCourse && state.currentCourse.finishU) ? state.currentCourse.finishU : 0;
   const isPortalCourse = Boolean(state.currentCourse && state.currentCourse.segments && state.currentCourse.segments.length > 1);
   const wrapU = (v) => ((v % 1) + 1) % 1;
-  const gridOffsets = [-0.006, -0.011, -0.016, -0.021];
-  const gridLats = [-4.2, 4.2, -4.2, 4.2];
+  // Staggered two-wide grid, one slot per car (six cars = three rows)
+  const gridOffsets = state.racers.map((_, k) => -0.006 - 0.005 * k);
+  const gridLats = state.racers.map((_, k) => (k % 2 === 0 ? -4.2 : 4.2));
   const gridSlots = gridOffsets.map((off, idx) => ({
     u: isPortalCourse ? Math.max(0.015, finishU + off) : wrapU(finishU + off),
     lat: gridLats[idx],
     prog: off,
   }));
-  const order = (useCarryoverGrid && Array.isArray(state.lastFinishOrder) && state.lastFinishOrder.length === 4)
+  const order = (useCarryoverGrid && Array.isArray(state.lastFinishOrder) && state.lastFinishOrder.length === state.racers.length)
     ? state.lastFinishOrder
-    : ['player', 'rival1', 'rival2', 'rival3'];
+    : state.racers.map((r) => r.id);
   let playerGridSlot = 1;
   const primary = getLocalPrimaryRacer();
 
@@ -612,7 +616,7 @@ function resetRace(useCarryoverGrid = false) {
     state.intro = createIntroState();
   }
   state.racers.forEach((r) => {
-    const slotIdx = Math.max(0, Math.min(3, order.indexOf(r.id)));
+    const slotIdx = Math.max(0, Math.min(state.racers.length - 1, order.indexOf(r.id)));
     const slot = gridSlots[slotIdx];
     if (r === primary) playerGridSlot = slotIdx + 1;
 
@@ -760,7 +764,7 @@ function resetRace(useCarryoverGrid = false) {
   if (dom.onlineHudBadgeEl) {
     dom.onlineHudBadgeEl.hidden = !isOnline2P();
     if (isOnline2P()) {
-      dom.onlineHudBadgeEl.textContent = `🌐 ${state.online.roomCode} • ${state.online.role === 'host' ? 'P1' : 'P2'}`;
+      dom.onlineHudBadgeEl.textContent = `🌐 ${state.online.roomCode} • P${onlineSeat() + 1} • ${onlineHumanSeats().length} PLAYERS`;
     }
   }
   syncOverlayInert();
@@ -827,6 +831,7 @@ bindPhysicsHooks({
   getActiveDifficultyScale,
 });
 bindMenuHooks({
+  broadcastRoster,
   loadCourse,
   resetRace,
   clearAllInputs,
@@ -1481,32 +1486,24 @@ function animate() {
     // Only step physics if still racing (prevents same-frame double finish!)
     if (state.gameState === 'racing') {
       if (isOnline2P()) {
-        if (state.online.role === 'host') {
-          const p1Ctrl = pollGamepadControls(0, keys, state.racers[0]);
-          if (state.racers[0].finished) updateAIRacer(state.racers[0], dt);
-          else updateHumanRacerPhysics(state.racers[0], p1Ctrl, dt);
-
-          if (state.online.remoteTargets.rival1) {
-            applyRemoteRacerSnapshot(state.racers[1], state.online.remoteTargets.rival1, dt);
+        // Online room (up to 6 people): drive my own car; everyone else's car follows network
+        // snapshots. The host also runs the AI for every empty seat.
+        const mySeat = onlineSeat();
+        const me = state.racers[mySeat];
+        const myCtrl = pollGamepadControls(0, keys, me);
+        if (me.finished) updateAIRacer(me, dt);
+        else updateHumanRacerPhysics(me, myCtrl, dt);
+        const humans = onlineHumanSeats();
+        for (let i = 0; i < state.racers.length; i++) {
+          if (i === mySeat) continue;
+          const r = state.racers[i];
+          const snap = state.online.remoteTargets[i];
+          if (state.online.role === 'host' && !humans.includes(i)) {
+            updateAIRacer(r, dt);
+          } else if (snap) {
+            applyRemoteRacerSnapshot(r, snap, dt);
           } else {
-            updateRacerTransform(state.racers[1], dt);
-          }
-          updateAIRacer(state.racers[2], dt);
-          updateAIRacer(state.racers[3], dt);
-        } else {
-          // Online Guest drives racers[1] locally and interpolates Host + AI
-          const p2Ctrl = pollGamepadControls(0, keys, state.racers[1]);
-          if (state.racers[1].finished) updateAIRacer(state.racers[1], dt);
-          else updateHumanRacerPhysics(state.racers[1], p2Ctrl, dt);
-
-          if (state.online.remoteTargets.player) {
-            applyRemoteRacerSnapshot(state.racers[0], state.online.remoteTargets.player, dt);
-          }
-          if (state.online.remoteTargets.rival2) {
-            applyRemoteRacerSnapshot(state.racers[2], state.online.remoteTargets.rival2, dt);
-          }
-          if (state.online.remoteTargets.rival3) {
-            applyRemoteRacerSnapshot(state.racers[3], state.online.remoteTargets.rival3, dt);
+            updateRacerTransform(r, dt);
           }
         }
         tickOnlineNetworkSend(dt);
@@ -1517,8 +1514,7 @@ function animate() {
         else updateHumanRacerPhysics(state.racers[0], p1Ctrl, dt);
         if (state.racers[1].finished) updateAIRacer(state.racers[1], dt);
         else updateHumanRacerPhysics(state.racers[1], p2Ctrl, dt);
-        updateAIRacer(state.racers[2], dt);
-        updateAIRacer(state.racers[3], dt);
+        for (let i = 2; i < state.racers.length; i++) updateAIRacer(state.racers[i], dt);
       } else {
         // 1P Solo (or solo Time Trial / solo Intro Track with no AI rivals)
         const primary = getLocalPrimaryRacer();

@@ -52,34 +52,57 @@ export function getActiveDifficultyScale() {
   return gpOwner ? gpOwner.aiSpeedScale : 1.0;
 }
 
-export function assignRivalCarsForEvent() {
-  const p2IsHuman = isLocal2P() || state.mpMode === 'online2p';
-  const playerScheme = CAR_SCHEMES[state.selectedCarIdx] || CAR_SCHEMES[0];
-  applyCarLivery(state.racers[0], playerScheme, !p2IsHuman);
-  if (p2IsHuman) state.racers[0].name = `${playerScheme.name} (P1)`;
-
-  const p2Scheme = p2IsHuman ? (CAR_SCHEMES[state.selectedCarIdxP2] || CAR_SCHEMES[1]) : null;
-  if (p2Scheme) {
-    applyCarLivery(state.racers[1], p2Scheme, false);
-    state.racers[1].name = `${p2Scheme.name} (P2)`;
+// Which racer indices are people right now, and which car each one picked
+function humanCarAssignments() {
+  if (state.mpMode === 'online2p' && (state.online.role === 'host' || state.online.role === 'guest')) {
+    const mySeat = state.online.role === 'guest' ? Math.max(1, state.online.seat || 1) : 0;
+    const seats = new Set(state.online.humanSeats || [0]);
+    seats.add(mySeat);
+    return [...seats].sort((a, b) => a - b).map((seat) => {
+      let carIdx;
+      if (seat === 0) carIdx = state.selectedCarIdx;
+      else if (seat === mySeat) carIdx = state.selectedCarIdxP2;
+      else carIdx = state.online.seatCars?.[seat] ?? (seat % CAR_SCHEMES.length);
+      return { seat, scheme: CAR_SCHEMES[carIdx] || CAR_SCHEMES[seat % CAR_SCHEMES.length] };
+    });
   }
+  if (isLocal2P()) {
+    return [
+      { seat: 0, scheme: CAR_SCHEMES[state.selectedCarIdx] || CAR_SCHEMES[0] },
+      { seat: 1, scheme: CAR_SCHEMES[state.selectedCarIdxP2] || CAR_SCHEMES[1] },
+    ];
+  }
+  return [{ seat: 0, scheme: CAR_SCHEMES[state.selectedCarIdx] || CAR_SCHEMES[0] }];
+}
+
+export function assignRivalCarsForEvent() {
+  const humans = humanCarAssignments();
+  const multi = humans.length > 1 || state.mpMode !== '1p';
+  for (const h of humans) {
+    applyCarLivery(state.racers[h.seat], h.scheme, !multi && h.seat === 0);
+    if (multi) state.racers[h.seat].name = `${h.scheme.name} (P${h.seat + 1})`;
+  }
+  const playerScheme = humans[0].scheme;
+  const humanSeats = new Set(humans.map((h) => h.seat));
 
   let targetTier = playerScheme.tier;
   if (state.gpSession.active) {
     targetTier = Math.max(GRAND_PRIXS[state.gpSession.gpIdx].aiCarTier, Math.min(3, playerScheme.tier));
   }
-  const takenIds = new Set([playerScheme.id]);
-  if (p2Scheme) takenIds.add(p2Scheme.id);
+  const takenIds = new Set(humans.map((h) => h.scheme.id));
 
   let pool = CAR_SCHEMES.filter((s) => s.tier === targetTier && !takenIds.has(s.id));
-  if (pool.length < 3) {
+  if (pool.length < state.racers.length - humanSeats.size) {
+    // Not enough cars in this class for every rival: top up from the rest of the roster (no duplicates)
     const extra = CAR_SCHEMES.filter((s) => !takenIds.has(s.id) && !pool.includes(s));
     pool = pool.concat(extra);
   }
 
-  const startIdx = p2IsHuman ? 2 : 1;
-  for (let i = startIdx; i < state.racers.length; i++) {
-    const pick = pool[(i - startIdx) % pool.length] || CAR_SCHEMES[i % CAR_SCHEMES.length];
+  let k = 0;
+  for (let i = 0; i < state.racers.length; i++) {
+    if (humanSeats.has(i)) continue;
+    const pick = pool[k % pool.length] || CAR_SCHEMES[i % CAR_SCHEMES.length];
+    k++;
     applyCarLivery(state.racers[i], pick);
   }
 }
@@ -290,7 +313,7 @@ export function renderCarTierTabs() {
 }
 
 export function syncP2GarageTabsUI() {
-  const showTabs = isLocal2P() || state.mpMode === 'online2p';
+  const showTabs = isLocal2P();
   if (!dom.p2GarageTabsEl) return;
   dom.p2GarageTabsEl.hidden = !showTabs;
   if (!showTabs) return;
@@ -390,10 +413,11 @@ export function selectPlayerCarScheme(idx, playChime = false, slotOverride = nul
   if (slot === 1) {
     state.selectedCarIdxP2 = idx;
     if (state.garageActiveSlot === 1) state.selectedCarTierTab = scheme.tier;
-    applyCarLivery(state.racers[1], scheme, false);
-    state.racers[1].name = `${scheme.name} (P2)`;
+    const mineIdx = (state.mpMode === 'online2p' && state.online.role === 'guest') ? Math.max(1, state.online.seat || 1) : 1;
+    applyCarLivery(state.racers[mineIdx], scheme, false);
+    state.racers[mineIdx].name = `${scheme.name} (P${mineIdx + 1})`;
     if (isOnline2P() && state.online.role === 'guest') {
-      sendOnlineMsg({ type: 'p2Car', carIdx: idx });
+      sendOnlineMsg({ type: 'myCar', carIdx: idx });
     }
   } else {
     state.selectedCarIdx = idx;
@@ -403,6 +427,7 @@ export function selectPlayerCarScheme(idx, playChime = false, slotOverride = nul
     if (dom.adminCarSelectEl) dom.adminCarSelectEl.value = String(idx);
     if (isOnline2P() && state.online.role === 'host') {
       sendOnlineLobbyState();
+      hooks.broadcastRoster?.();
     }
   }
   assignRivalCarsForEvent();
@@ -419,13 +444,13 @@ export function updateStartButtonLabel() {
   if (!dom.btnStartEl) return;
   if (state.mpMode === 'online2p') {
     if (!state.online.connected) {
-      dom.btnStartEl.textContent = state.online.role === 'host' ? 'WAIT FOR P2...' : 'JOIN A ROOM FIRST';
+      dom.btnStartEl.textContent = state.online.role === 'host' ? 'WAITING FOR PLAYERS...' : 'JOIN A ROOM FIRST';
       dom.btnStartEl.disabled = true;
     } else if (state.online.role === 'guest') {
       dom.btnStartEl.textContent = 'WAIT FOR HOST...';
       dom.btnStartEl.disabled = true;
     } else {
-      dom.btnStartEl.textContent = 'START ONLINE ►';
+      dom.btnStartEl.textContent = `START • ${(state.online.humanSeats || [0]).length} PLAYERS ►`;
       dom.btnStartEl.disabled = false;
     }
     return;
@@ -446,7 +471,10 @@ export function updateStartButtonLabel() {
 }
 
 export function positionGarageShowroom() {
-  const showRacer = (state.garageActiveSlot === 1 && state.racers[1]) ? state.racers[1] : state.racers[0];
+  const mySlotRacer = (state.mpMode === 'online2p' && state.online.role === 'guest')
+    ? state.racers[Math.max(1, state.online.seat || 1)]
+    : state.racers[1];
+  const showRacer = (state.garageActiveSlot === 1 && mySlotRacer) ? mySlotRacer : state.racers[0];
   const baseU = (state.currentCourse && state.currentCourse.finishU) ? state.currentCourse.finishU : 0.012;
   if (showRacer) {
     showRacer.u = baseU;
@@ -588,7 +616,7 @@ export function showFinishScreen(getSortedRacersFn) {
   // Use local primary racer (P2 for Online Guest, P1 for Host/1P/Local 2P)
   const primary = getLocalPrimaryRacer();
   const primaryRank = sorted.indexOf(primary) + 1;
-  const primaryCarIdx = primary === state.racers[1] ? state.selectedCarIdxP2 : state.selectedCarIdx;
+  const primaryCarIdx = primary === state.racers[0] ? state.selectedCarIdx : state.selectedCarIdxP2;
   const primaryCarScheme = CAR_SCHEMES[primaryCarIdx] || CAR_SCHEMES[0];
 
   const kickerEl = document.getElementById('finish-kicker');
@@ -912,7 +940,7 @@ export function startGrandPrix(gpIdx) {
     active: true,
     gpIdx,
     raceIdx: 0,
-    points: { player: 0, rival1: 0, rival2: 0, rival3: 0 },
+    points: Object.fromEntries(state.racers.map((r) => [r.id, 0])),
   };
   state.sessionTaintedByAdmin = state.adminMode;
   state.lastFinishOrder = null;

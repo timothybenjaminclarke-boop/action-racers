@@ -47,8 +47,8 @@ describe('Midnight Carnival beat sync', () => {
 
   it('spaces the midway chains about one beat apart at boosted speed', () => {
     const pads = carnival.boostPads.slice(0, 3).map((p) => p.u);
-    // ~2.36 km track, boosted speed ~76 m/s: one beat of travel in track fraction
-    const oneBeatU = (76 * B) / 2362;
+    // ~2.49 km track, boosted speed ~76 m/s: one beat of travel in track fraction
+    const oneBeatU = (76 * B) / 2490;
     for (let k = 1; k < pads.length; k++) {
       expect(Math.abs(pads[k] - pads[k - 1] - oneBeatU)).toBeLessThan(0.002);
     }

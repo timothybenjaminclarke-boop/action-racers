@@ -3,7 +3,7 @@ import { weatherForLap, onPuddle, puddleGrip, puddleBoostSec } from '../src/util
 import { COURSES, GRAND_PRIXS } from '../src/data/courses.js';
 
 const storm = COURSES.find((c) => c.id === 'storm');
-const L = 2434;
+const L = 2706;
 
 describe('Storm Coast weather', () => {
   it('replaces Lantern Citadel in the same slot and cup', () => {

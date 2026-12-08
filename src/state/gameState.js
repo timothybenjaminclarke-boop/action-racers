@@ -109,7 +109,7 @@ export const state = {
     active: false,
     gpIdx: 0,
     raceIdx: 0,
-    points: { player: 0, rival1: 0, rival2: 0, rival3: 0 },
+    points: { player: 0, rival1: 0, rival2: 0, rival3: 0, rival4: 0, rival5: 0 },
   },
 
   // Multiplayer state
@@ -131,6 +131,11 @@ export const state = {
     connectTimeoutId: null,
     autoJoinTimerId: null,
     lastEventTimes: {},
+    // Up to 6 players per room: the host is seat 0, guests take seats 1..5 (racer index = seat).
+    seat: 0,          // this client's seat
+    guests: [],       // host only: [{ conn, stateConn, seat, carIdx, peerId, open }]
+    humanSeats: [0],  // seats currently held by people (everyone else is AI)
+    seatCars: {},     // seat -> chosen car index (host's own car is selectedCarIdx)
   },
 
   // Camera state
@@ -175,12 +180,24 @@ export function isOnline2P() {
   return state.mpMode === 'online2p' && state.online.connected;
 }
 
+/** This client's own racer index in an online room (host 0, guests 1..5). */
+export function onlineSeat() {
+  return state.online.role === 'guest' ? Math.max(1, state.online.seat || 1) : 0;
+}
+
+/** Seats held by people in the current room (always includes this client's own seat). */
+export function onlineHumanSeats() {
+  const seats = new Set(state.online.humanSeats || [0]);
+  seats.add(onlineSeat());
+  return [...seats].filter((k) => k >= 0 && k < state.racers.length).sort((a, b) => a - b);
+}
+
 export function getLocalPrimaryRacer() {
   if (state.mpMode === 'online2p' && state.online.role === 'guest') {
-    return state.racers[1];
+    return state.racers[onlineSeat()];
   }
-  if (state.mpMode === '1p' && state.localSoloRacerIdx === 1 && state.racers[1]) {
-    return state.racers[1];
+  if (state.mpMode === '1p' && state.localSoloRacerIdx > 0 && state.racers[state.localSoloRacerIdx]) {
+    return state.racers[state.localSoloRacerIdx];
   }
   return state.racers[0];
 }
@@ -188,10 +205,7 @@ export function getLocalPrimaryRacer() {
 export function isLocalHumanRacer(r) {
   if (!r) return false;
   if (state.mpMode === 'local2p') return r === state.racers[0] || r === state.racers[1];
-  if (state.mpMode === 'online2p') {
-    if (state.online.role === 'guest') return r === state.racers[1];
-    return r === state.racers[0];
-  }
+  if (state.mpMode === 'online2p') return r === state.racers[onlineSeat()];
   return r === getLocalPrimaryRacer();
 }
 
@@ -204,15 +218,22 @@ export function isLocallySimulated(r) {
   if (!r) return false;
   if (!isOnline2P()) return true;
   if (isLocalHumanRacer(r)) return true;
-  return state.online.role === 'host' && r !== state.racers[1];
+  // The host runs the AI; other people's cars are always snapshot copies
+  return state.online.role === 'host' && !onlineHumanSeats().includes(state.racers.indexOf(r));
 }
 
 export function isAnyHumanRacer(r) {
   if (!r) return false;
-  if (state.mpMode === 'local2p' || isOnline2P()) {
-    return r === state.racers[0] || r === state.racers[1];
-  }
+  if (state.mpMode === 'local2p') return r === state.racers[0] || r === state.racers[1];
+  if (isOnline2P()) return onlineHumanSeats().includes(state.racers.indexOf(r));
   return r === getLocalPrimaryRacer();
+}
+
+/** Every person in the race (split-screen pair or everyone in the online room) has finished. */
+export function allHumansFinished() {
+  if (state.mpMode === 'local2p') return Boolean(state.racers[0]?.finished && state.racers[1]?.finished);
+  if (isOnline2P()) return onlineHumanSeats().every((k) => state.racers[k]?.finished);
+  return Boolean(getLocalPrimaryRacer()?.finished);
 }
 
 export function addCameraShake(r, amt) {

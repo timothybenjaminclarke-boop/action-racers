@@ -58,3 +58,16 @@ describe('Pre-Launch Data Schema & Integrity Verification', () => {
     expect(POWERUPS.length).toBe(8);
   });
 });
+
+describe('Six-car races', async () => {
+  const { RACER_DEFS, MAX_RACERS } = await import('../src/data/vehicles.js');
+  const { GP_POINTS_BY_RANK } = await import('../src/data/courses.js');
+  it('has six uniquely named racers and points for every finishing place', () => {
+    expect(MAX_RACERS).toBe(6);
+    expect(new Set(RACER_DEFS.map((d) => d.id)).size).toBe(6);
+    expect(GP_POINTS_BY_RANK.length).toBe(6);
+    for (let k = 1; k < GP_POINTS_BY_RANK.length; k++) {
+      expect(GP_POINTS_BY_RANK[k]).toBeLessThan(GP_POINTS_BY_RANK[k - 1]);
+    }
+  });
+});
