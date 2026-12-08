@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { HOP_DURATION } from './config/constants.js';
-import { COURSES, GRAND_PRIXS } from './data/courses.js';
+import { COURSES, GRAND_PRIXS, INTRO_COURSE } from './data/courses.js';
 import { CAR_SCHEMES, RACER_DEFS } from './data/vehicles.js';
 import {
   state,
+  isIntroMode,
   isTimeTrial,
   isLocal2P,
   isOnline2P,
@@ -18,6 +19,7 @@ import {
   renderer,
   scene,
   composer,
+  bloomPass,
   skyMat,
   abyssMat,
   worldGroup,
@@ -45,6 +47,11 @@ import {
   buildSpeedForceDecor,
   buildOaDecor,
   buildWatchtowerDecor,
+  buildHarbourDecor,
+  buildCanyonDecor,
+  buildCarnivalDecor,
+  buildRetroDecor,
+  buildStormDecor,
   buildBlackHoleDecor,
   buildAsteroidsDecor,
   buildWormholeDecor,
@@ -105,6 +112,11 @@ import {
   resetHudCache,
 } from './ui/hud.js';
 import {
+  INTRO_STEPS,
+  createIntroState,
+  stepIntroTutorial,
+} from './gameplay/introTutorial.js';
+import {
   getActiveDifficultyScale,
   assignRivalCarsForEvent,
   syncOverlayInert,
@@ -113,6 +125,7 @@ import {
   setRaceMode,
   syncP2GarageTabsUI,
   renderCarPicker,
+  renderCarTierTabs,
   selectPlayerCarScheme,
   updateStartButtonLabel,
   positionGarageShowroom,
@@ -124,7 +137,6 @@ import {
   setAdminMode,
   openInstructionsDialog,
   setupInstructionsDialogLifecycle,
-  handleResetSaveClick,
   bindMenuHooks,
 } from './ui/menus.js';
 import {
@@ -139,8 +151,10 @@ import {
   bindOnlineHooks,
 } from './net/onlineMultiplayer.js';
 import { createInputController } from './utils/inputState.js';
+import { resetCarnival, buildCarnivalPadRings, updateCarnival } from './track/carnival.js';
+import { updateStorm, takeStormCaption } from './track/storm.js';
 import { sanitizeRoomCode } from './utils/protocol.js';
-import { hasSeenInstructions, getNextUnlockedCourseIdx } from './utils/progression.js';
+import { getNextUnlockedCourseIdx } from './utils/progression.js';
 
 // =========================================================================
 // 1. INITIALIZE RACERS, RESCUE DRONES & INPUT CONTROLLER
@@ -279,9 +293,14 @@ state.rescueDroneP2 = createRescueDroneMesh();
 // =========================================================================
 // 2. MULTI-COURSE LOADER & RACE LIFECYCLE
 // =========================================================================
-function loadCourse(courseIndex) {
-  state.currentCourseIdx = ((courseIndex % COURSES.length) + COURSES.length) % COURSES.length;
-  const course = COURSES[state.currentCourseIdx];
+function loadCourse(courseOrIndex) {
+  let course;
+  if (courseOrIndex === 'intro' || courseOrIndex === INTRO_COURSE) {
+    course = INTRO_COURSE;
+  } else {
+    state.currentCourseIdx = ((courseOrIndex % COURSES.length) + COURSES.length) % COURSES.length;
+    course = COURSES[state.currentCourseIdx];
+  }
   state.currentCourse = course;
   state.TRACK_WIDTH = course.width;
   state.TRACK_SAMPLES = course.samples;
@@ -293,6 +312,12 @@ function loadCourse(courseIndex) {
   state.searchlights.length = 0;
   state.animatedPortals.length = 0;
   state.portalDividers.length = 0;
+
+  // Per-course lighting: daylight tracks tone the neon glow down so bright scenes don't glare white
+  const look = course.look || {};
+  bloomPass.strength = look.bloomStrength ?? 0.42;
+  bloomPass.threshold = look.bloomThreshold ?? 0.74;
+  renderer.toneMappingExposure = look.exposure ?? 1.08;
 
   const themeTex = getThemeTextures(course.theme || 'metropolis');
   skyMat.map = themeTex.sky;
@@ -489,10 +514,12 @@ function loadCourse(courseIndex) {
     }
   }
 
+  resetCarnival(course);
   buildTrackGeometry(course);
   buildCourseFeatures(course);
   buildBoostPads(course);
   buildItemBoxes(course);
+  buildCarnivalPadRings(course);
 
   // Precompute flat clearance array ONCE before decor placement (eliminates ~250k allocations/load!)
   rebuildTrackClearanceCache();
@@ -505,11 +532,16 @@ function loadCourse(courseIndex) {
     space: () => buildSpaceDecor(course),
     gotham: () => buildGothamDecor(course),
     atlantis: () => buildAtlantisDecor(course),
-    themyscira: () => buildThemysciraDecor(course),
     apokolips: () => buildApokolipsDecor(course),
     speedforce: () => buildSpeedForceDecor(course),
     oa: () => buildOaDecor(course),
-    watchtower: () => buildWatchtowerDecor(course),
+    watchtower: () => buildWatchtowerDecor(course), // retired track (archive/retired-tracks.js)
+    harbour: () => buildHarbourDecor(course),
+    canyon: () => buildCanyonDecor(course),
+    carnival: () => buildCarnivalDecor(course),
+    retro: () => buildRetroDecor(course),
+    storm: () => buildStormDecor(course),
+    themyscira: () => buildThemysciraDecor(course), // retired track (archive/retired-tracks.js)
     blackhole: () => buildBlackHoleDecor(course),
     asteroids: () => buildAsteroidsDecor(course),
     wormhole: () => buildWormholeDecor(course),
@@ -521,9 +553,23 @@ function loadCourse(courseIndex) {
   rebuildMinimapBounds();
 
   if (dom.minimapTitleEl) dom.minimapTitleEl.textContent = course.mapTitle;
-  if (dom.adminTrackSelectEl) dom.adminTrackSelectEl.value = String(state.currentCourseIdx);
+  if (!course.isIntro && dom.adminTrackSelectEl) dom.adminTrackSelectEl.value = String(state.currentCourseIdx);
   updateStartButtonLabel();
-  renderCoursePicker();
+  if (!course.isIntro) renderCoursePicker();
+}
+
+function startIntroTrack() {
+  if (state.mpMode !== '1p') {
+    setMultiplayerMode('1p');
+  }
+  state.gpSession.active = false;
+  state.isIntroMode = true;
+  state.intro = createIntroState();
+  state.sessionTaintedByAdmin = state.adminMode;
+  state.lastFinishOrder = null;
+  // Keep the player's chosen car (first-timers are already on the starter car)
+  loadCourse(INTRO_COURSE);
+  resetRace(false);
 }
 
 function resetRace(useCarryoverGrid = false) {
@@ -560,13 +606,18 @@ function resetRace(useCarryoverGrid = false) {
   updateGpHUD();
 
   const ttMode = isTimeTrial();
+  const introMode = isIntroMode();
+  const soloMode = ttMode || introMode;
+  if (introMode) {
+    state.intro = createIntroState();
+  }
   state.racers.forEach((r) => {
     const slotIdx = Math.max(0, Math.min(3, order.indexOf(r.id)));
     const slot = gridSlots[slotIdx];
     if (r === primary) playerGridSlot = slotIdx + 1;
 
-    r.u = ttMode ? gridSlots[0].u : slot.u;
-    r.lat = ttMode ? 0 : slot.lat;
+    r.u = soloMode ? gridSlots[0].u : slot.u;
+    r.lat = soloMode ? 0 : slot.lat;
     r.latVel = 0;
     r.relYaw = 0;
     r.deckElev = 0;
@@ -580,8 +631,17 @@ function resetRace(useCarryoverGrid = false) {
     r.hopTimer = 0;
     r.hopHeight = 0;
     r.miniTurboTimer = 0;
-    r.nitro = 40;
+    r.nitro = introMode ? 65 : 40;
     r.isBoosting = false;
+    r.brakeInput = false;
+    r.airLift = 0;
+    r.airPitch = 0;
+    r.thermalIdx = -1;
+    r.beatCombo = 0;
+    r.lastBeatHit = -99;
+    r.inSlipstream = false;
+    r.puddleTimer = 0;
+    r.puddleBoostKey = null;
     r.padBoostTimer = 0;
     r.heldPowerup = null;
     r.rouletteTimer = 0;
@@ -645,13 +705,13 @@ function resetRace(useCarryoverGrid = false) {
     r.lapCooldown = 0;
     r.invulnTimer = 0;
     r.lap = 1;
-    r.totalProgress = (ttMode && r !== primary) ? -99 : (ttMode ? gridSlots[0].prog : slot.prog);
-    r.finished = ttMode && r !== primary;
+    r.totalProgress = (soloMode && r !== primary) ? -99 : (soloMode ? gridSlots[0].prog : slot.prog);
+    r.finished = soloMode && r !== primary;
     r.finishTime = 0;
     r.bumpCooldown = 0;
     r.padCooldown = 0;
     r.aiTargetLat = slot.lat;
-    r.visual.root.visible = !ttMode || r === primary;
+    r.visual.root.visible = !soloMode || r === primary;
     if (r.visual.gliderWings) r.visual.gliderWings.visible = false;
     if (r.visual.shieldMesh) r.visual.shieldMesh.visible = false;
     if (r.visual.iceBlockMesh) r.visual.iceBlockMesh.visible = false;
@@ -678,8 +738,8 @@ function resetRace(useCarryoverGrid = false) {
   state.splitFinishGraceTimer = 0;
   state.cameraShake = 0;
   state.cameraShakeP2 = 0;
-  state.countdownTimer = 3.2;
-  state.lastCountdownInt = 4;
+  state.countdownTimer = introMode ? 2.1 : 3.2;
+  state.lastCountdownInt = introMode ? 3 : 4;
   state.lastAnnouncedPlace = playerGridSlot;
   state.calloutHideTimer = 0;
   dom.centerCalloutEl.classList.remove('visible');
@@ -692,6 +752,10 @@ function resetRace(useCarryoverGrid = false) {
   if (dom.cornerToolsEl) dom.cornerToolsEl.hidden = true;
   dom.hudEl.classList.remove('hidden');
   dom.hudEl.classList.toggle('split-mode', isLocal2P());
+  dom.hudEl.classList.toggle('intro-mode', introMode);
+  // Players who finished the intro know the controls: drop the permanent key hints for a cleaner HUD
+  dom.hudEl.classList.toggle('hide-key-hints', Boolean(state.progress.introCompleted) && !introMode);
+  if (dom.introCoachEl) dom.introCoachEl.hidden = !introMode;
   if (dom.splitDividerEl) dom.splitDividerEl.hidden = !isLocal2P();
   if (dom.onlineHudBadgeEl) {
     dom.onlineHudBadgeEl.hidden = !isOnline2P();
@@ -707,16 +771,26 @@ function resetRace(useCarryoverGrid = false) {
   updateDirectionHUD(1);
   dom.itemToastEl.classList.remove('visible');
   state.itemToastTimer = 0;
-  sound.startMusic(state.currentCourseIdx);
+  // The intro track is metropolis-themed, so it gets the Metropolis theme instead of the last track's
+  // Beat-sync courses (Midnight Carnival) schedule their music on the race clock
+  sound.startMusic(introMode ? 0 : state.currentCourseIdx, { raceClockSync: Boolean(state.currentCourse.beat) && !introMode });
 
   setCaption(
-    ttMode
-      ? `TIME TRIAL • ${state.currentCourse.shortName}`
-      : (state.gpSession.active ? `${GRAND_PRIXS[state.gpSession.gpIdx].name} • ${state.gpSession.raceIdx + 1}/4` : state.currentCourse.coverTitle),
-    ttMode ? 'BEAT YOUR BEST TIME!' : (state.currentCourse.mechanicHint || state.currentCourse.coverSub || 'GET READY!'),
+    introMode
+      ? 'INTRO TRACK • 1/5'
+      : (ttMode
+        ? `TIME TRIAL • ${state.currentCourse.shortName}`
+        : (state.gpSession.active ? `${GRAND_PRIXS[state.gpSession.gpIdx].name} • ${state.gpSession.raceIdx + 1}/4` : state.currentCourse.coverTitle)),
+    introMode
+      ? 'HOLD [W] OR [↑] TO DRIVE FORWARD!'
+      : (ttMode ? 'BEAT YOUR BEST TIME!' : (state.currentCourse.mechanicHint || state.currentCourse.coverSub || 'GET READY!')),
     4.2
   );
-  announceSR(ttMode ? `Time trial on ${state.currentCourse.coverTitle}.` : `${state.currentCourse.coverTitle}. Starting ${ordinal(playerGridSlot)}.`);
+  announceSR(
+    introMode
+      ? 'Intro track. Step 1 of 5: Hold W or Up Arrow to drive forward.'
+      : (ttMode ? `Time trial on ${state.currentCourse.coverTitle}.` : `${state.currentCourse.coverTitle}. Starting ${ordinal(playerGridSlot)}.`)
+  );
   snapCameraToPlayer();
 }
 
@@ -731,7 +805,9 @@ function setPaused(paused) {
     _pauseFrameRendered = false;
     clearAllInputs();
     dom.pauseOverlay.hidden = false;
-    if (dom.cornerToolsEl) dom.cornerToolsEl.hidden = false;
+    // Help + audio now live inside the pause menu, so the corner bar stays hidden (it used to
+    // overlap the place/speed badges)
+    if (dom.cornerToolsEl) dom.cornerToolsEl.hidden = true;
     syncOverlayInert();
     document.getElementById('btn-resume')?.focus();
   } else if (!paused && state.gameState === 'paused') {
@@ -762,6 +838,8 @@ bindOnlineHooks({
   loadCourse,
   renderGpPicker,
   renderCoursePicker,
+  renderCarPicker,
+  renderCarTierTabs,
   syncP2GarageTabsUI,
   updateStartButtonLabel,
   assignRivalCarsForEvent,
@@ -863,10 +941,11 @@ const advanceFromWelcome = () => {
   if (state.gameState !== 'menu' || state.menuStep !== 'welcome') return;
   sound.init();
   sound.playTone(659.25, 0.1, 'triangle', 0.13);
-  setMenuStep('map');
-  if (!hasSeenInstructions()) {
-    openInstructionsDialog(true);
+  if (!state.progress.introCompleted && !state.adminMode) {
+    startIntroTrack();
+    return;
   }
+  setMenuStep('map');
 };
 
 document.getElementById('btn-welcome-continue')?.addEventListener('click', (e) => {
@@ -971,6 +1050,8 @@ dom.btnStartEl?.addEventListener('click', () => {
   if (dom.btnStartEl.disabled) return;
   sound.init();
   if (state.mpMode === 'online2p' && (!state.online.connected || state.online.role !== 'host')) return;
+  state.isIntroMode = false;
+  state.intro = null;
   if (state.raceMode === 'gp') {
     startGrandPrix(state.selectedGpIdx);
   } else {
@@ -980,6 +1061,17 @@ dom.btnStartEl?.addEventListener('click', () => {
     resetRace(false);
   }
   if (isOnline2P() && state.online.role === 'host') sendOnlineStartRace(false);
+});
+
+dom.btnLaunchIntroEl?.addEventListener('click', () => {
+  sound.init();
+  startIntroTrack();
+});
+
+dom.btnHelpIntroEl?.addEventListener('click', () => {
+  sound.init();
+  dom.instructionsDialog?.close();
+  startIntroTrack();
 });
 
 dom.btnInstructions?.addEventListener('click', () => { sound.init(); openInstructionsDialog(false); });
@@ -998,7 +1090,7 @@ const triggerSafeRestart = () => {
   if (isOnline2P() && state.online.role === 'host') sendOnlineStartRace(false);
 };
 document.getElementById('btn-pause-restart')?.addEventListener('click', triggerSafeRestart);
-document.getElementById('btn-restart-hud')?.addEventListener('click', (e) => { triggerSafeRestart(); e.currentTarget.blur(); });
+document.getElementById('btn-pause-help')?.addEventListener('click', () => { sound.init(); openInstructionsDialog(false); });
 
 const triggerReturnToMenu = () => {
   if (isOnline2P()) sendOnlineMsg({ type: 'returnToMenu' });
@@ -1016,7 +1108,13 @@ document.getElementById('btn-play-again')?.addEventListener('click', () => {
 dom.btnNextCourseEl?.addEventListener('click', () => {
   if (isOnline2P() && state.online.role === 'guest') return;
   const action = dom.btnNextCourseEl.dataset.action;
-  if (action === 'next-gp-race') {
+  if (action === 'start-first-gp') {
+    state.isIntroMode = false;
+    state.intro = null;
+    state.raceMode = 'gp';
+    state.selectedGpIdx = 0;
+    startGrandPrix(0);
+  } else if (action === 'next-gp-race') {
     state.gpSession.raceIdx += 1;
     const gp = GRAND_PRIXS[state.gpSession.gpIdx];
     loadCourse(gp.courseIndices[state.gpSession.raceIdx]);
@@ -1062,6 +1160,8 @@ dom.adminTrackSelectEl?.addEventListener('change', (e) => {
 document.getElementById('admin-race-btn')?.addEventListener('click', (e) => {
   e.currentTarget.blur();
   if (!state.adminMode || state.mpMode === 'online2p') return;
+  state.isIntroMode = false;
+  state.intro = null;
   loadCourse(Number(dom.adminTrackSelectEl.value) || 0);
   state.gpSession.active = false;
   resetRace(false);
@@ -1101,8 +1201,6 @@ document.getElementById('admin-exit')?.addEventListener('click', (e) => {
   setAdminMode(false);
 });
 
-const resetSaveBtn = document.getElementById('btn-reset-save');
-resetSaveBtn?.addEventListener('click', () => handleResetSaveClick(resetSaveBtn));
 setupInstructionsDialogLifecycle();
 
 // Global Keyboard Handler (with Welcome-screen focus guard, Focus Trap, & Set-based 2P controls!)
@@ -1275,6 +1373,14 @@ function animate() {
   if (state.boostBubbleCooldown > 0) state.boostBubbleCooldown = Math.max(0, state.boostBubbleCooldown - dt);
 
   for (const g of state.animatedGlobes) g.rotation.y += dt * 0.45;
+  updateCarnival(dt, animTime);
+  // Storm Coast weather follows the local player's lap (clear in menus)
+  if (updateStorm(dt, animTime) === 'thunder') {
+    sound.playTone(48, 1.2, 'sawtooth', 0.11);
+    sound.playTone(36, 1.6, 'triangle', 0.13, 0.08);
+  }
+  const stormCaption = takeStormCaption();
+  if (stormCaption) setCaption(stormCaption[0], stormCaption[1], 2.6);
   for (const sl of state.searchlights) {
     const target = sl.pivot || sl.mesh;
     if (target) target.rotation.z = Math.sin(animTime * (sl.speed || 0.7) + (sl.phase || 0)) * 0.42;
@@ -1414,11 +1520,45 @@ function animate() {
         updateAIRacer(state.racers[2], dt);
         updateAIRacer(state.racers[3], dt);
       } else {
-        // 1P Solo (or solo Time Trial with no AI rivals)
-        const p1Ctrl = pollGamepadControls(0, keys, getLocalPrimaryRacer());
+        // 1P Solo (or solo Time Trial / solo Intro Track with no AI rivals)
+        const primary = getLocalPrimaryRacer();
+        const p1Ctrl = pollGamepadControls(0, keys, primary);
         updatePlayerPhysics(dt, p1Ctrl);
-        if (!isTimeTrial()) {
-          const primary = getLocalPrimaryRacer();
+        if (isIntroMode() && state.intro && !primary.finished) {
+          const introEv = stepIntroTutorial(state.intro, primary, p1Ctrl, dt);
+          if (introEv.completedStepIdx >= 0) {
+            const doneStep = INTRO_STEPS[introEv.completedStepIdx];
+            sound.playTone(784, 0.14, 'triangle', 0.15);
+            sound.playTone(1046.5, 0.22, 'triangle', 0.16, 0.09);
+            showCallout(doneStep.doneCallout, 1.0);
+            spawnComicBubble(doneStep.doneCallout, primary.worldPos, 'boost', 1.15);
+          }
+          if (introEv.enteredStepIdx === 1) {
+            announceSR('Step 2 of 5: Steer left and right using A and D or Left and Right arrows.');
+          } else if (introEv.enteredStepIdx === 2) {
+            primary.nitro = Math.max(primary.nitro, 80);
+            announceSR('Step 3 of 5: Hold Shift for a Nitro Boost.');
+          } else if (introEv.enteredStepIdx === 3) {
+            for (const b of state.itemBoxes) {
+              b.respawnTimer = 0;
+              if (b.pivot) b.pivot.visible = true;
+            }
+            announceSR('Step 4 of 5: Drive through a question-mark gift cube, then press E to use your powerup.');
+          } else if (introEv.enteredStepIdx === 4) {
+            announceSR('Step 5 of 5: Hold Space while steering to drift, then release for a Mini-Turbo.');
+          }
+          if (introEv.allSkillsCompleted) {
+            sound.playHeroicFanfare();
+            showCallout('CROSS THE FINISH!', 1.5);
+            announceSR('All 5 skills complete! Cross the finish line to unlock Justice Cup and Krypton Comet.');
+          }
+          if (introEv.autoFinish && !primary.finished) {
+            primary.finished = true;
+            primary.finishTime = state.raceElapsed;
+            showFinishScreen(getSortedRacers);
+          }
+        }
+        if (!isTimeTrial() && !isIntroMode()) {
           for (const r of state.racers) {
             if (r !== primary) updateAIRacer(r, dt);
           }
@@ -1427,7 +1567,7 @@ function animate() {
 
       // Use synced raceElapsed for course hazards so Online 2P hazards stay in phase!
       updateCourseFeatures(dt, state.raceElapsed);
-      if (!isTimeTrial()) resolveCarCollisions(false);
+      if (!isTimeTrial() && !isIntroMode()) resolveCarCollisions(false);
       updatePowerupWorld(dt, state.raceElapsed);
       updateFX(dt);
       updateCamera(dt, state.totalTime);
@@ -1452,10 +1592,10 @@ function animate() {
     // Cool-down victory lap (AI drives active cars smoothly, FX finish draining cleanly)
     const primary = getLocalPrimaryRacer();
     for (const r of state.racers) {
-      if (isTimeTrial() && r !== primary) continue;
+      if ((isTimeTrial() || isIntroMode()) && r !== primary) continue;
       updateAIRacer(r, dt);
     }
-    if (!isTimeTrial()) resolveCarCollisions(true);
+    if (!isTimeTrial() && !isIntroMode()) resolveCarCollisions(true);
     updateFX(dt);
     updateCamera(dt, state.totalTime);
     drawSpeedLines(0, state.totalTime, 0);

@@ -57,6 +57,10 @@ export const state = {
     voidPits: [],
     glideLaunchPads: [],
     rollingAsteroids: [],
+    drawbridge: null,
+    thermals: [],
+    monorail: null,
+    storm: null,
   },
 
   // Racers & selections
@@ -95,6 +99,8 @@ export const state = {
   sessionTaintedByAdmin: false,
   progress: loadProgress(COURSES, GRAND_PRIXS, CAR_SCHEMES),
   raceMode: 'gp', // 'gp' | 'single' | 'tt'
+  isIntroMode: false,
+  intro: null,
   selectedGpIdx: 0,
   selectedCarTierTab: 0,
   ttLapStart: 0,
@@ -153,8 +159,12 @@ if (REDUCED_MOTION_QUERY && typeof REDUCED_MOTION_QUERY.addEventListener === 'fu
   });
 }
 
+export function isIntroMode() {
+  return Boolean(state.isIntroMode);
+}
+
 export function isTimeTrial() {
-  return state.raceMode === 'tt';
+  return state.raceMode === 'tt' && !state.isIntroMode;
 }
 
 export function isLocal2P() {
@@ -183,6 +193,18 @@ export function isLocalHumanRacer(r) {
     return r === state.racers[0];
   }
   return r === getLocalPrimaryRacer();
+}
+
+/**
+ * True if THIS client simulates the racer. In Online 2P the host simulates its own car and the AI;
+ * the guest simulates only its own car, and every other car is a copy driven by network snapshots.
+ * Track effects that change a car (tows, funnels, glides, puddles) must only run on these.
+ */
+export function isLocallySimulated(r) {
+  if (!r) return false;
+  if (!isOnline2P()) return true;
+  if (isLocalHumanRacer(r)) return true;
+  return state.online.role === 'host' && r !== state.racers[1];
 }
 
 export function isAnyHumanRacer(r) {

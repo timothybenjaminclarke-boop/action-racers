@@ -1,10 +1,16 @@
 import { TOTAL_LAPS, DRIFT_TIER1_TIME, DRIFT_TIER2_TIME, DRIFT_TIER3_TIME, SPEED_TO_MPH } from '../config/constants.js';
 import { GRAND_PRIXS } from '../data/courses.js';
 import { POWERUPS } from '../data/powerups.js';
-import { state, isTimeTrial, isLocal2P, getLocalPrimaryRacer } from '../state/gameState.js';
+import { state, isIntroMode, isTimeTrial, isLocal2P, getLocalPrimaryRacer } from '../state/gameState.js';
+import { INTRO_STEPS, getIntroPromptState } from '../gameplay/introTutorial.js';
 import { dom } from './dom.js';
 import { sound } from '../audio/ComicSoundEngine.js';
 import { getHalfPipeProfile, getCoursePhysics } from '../track/trackEngine.js';
+import { getDrawbridgeHud } from '../track/drawbridge.js';
+import { getThermalHud } from '../track/thermals.js';
+import { getCarnivalBeatPhase } from '../track/carnival.js';
+import { getMonorailHud } from '../track/monorail.js';
+import { getStormHud } from '../track/storm.js';
 import { drawMinimap } from './minimap.js';
 
 // Debounced SR announcer (60-80ms delay avoids VoiceOver/NVDA coalescing)
@@ -55,6 +61,8 @@ export function showItemToast(text, bgColor = '#ffea00', duration = 2.8) {
 
 export function updateDirectionHUD(dir = state.trackDir) {
   state.trackDir = dir;
+  // Only worth showing when the track runs backwards; "FORWARD" on every race was just noise
+  dom.hudDirEl.hidden = dir !== -1;
   if (dir === -1) {
     dom.hudDirEl.textContent = '◄ REVERSED';
     dom.hudDirEl.classList.add('reversed');
@@ -79,8 +87,10 @@ export function updateGpHUD() {
 }
 
 export function syncMuteUI() {
-  dom.btnMute.textContent = sound.muted ? 'SFX: OFF [M]' : 'SFX: ON [M]';
-  dom.btnMusic.textContent = sound.musicMuted ? 'BGM: OFF [N]' : 'BGM: ON [N]';
+  dom.btnMute.textContent = sound.muted ? 'SOUND FX: OFF' : 'SOUND FX: ON';
+  dom.btnMute.setAttribute('aria-pressed', String(!sound.muted));
+  dom.btnMusic.textContent = sound.musicMuted ? 'MUSIC: OFF' : 'MUSIC: ON';
+  dom.btnMusic.setAttribute('aria-pressed', String(!sound.musicMuted));
   const bothMuted = sound.muted && sound.musicMuted;
   dom.btnStartMute.textContent = bothMuted ? 'AUDIO: OFF' : 'AUDIO: ON';
 }
@@ -267,9 +277,47 @@ function updatePlayerTelemetryHUD(prefix, r, rank, els, specialKeyLabel) {
   }
 }
 
+export function updateIntroCoachHUD(primary) {
+  const active = isIntroMode() && Boolean(state.intro);
+  if (dom.hudEl) {
+    dom.hudEl.classList.toggle('intro-mode', active);
+    const stepIdx = active ? state.intro.stepIdx : -1;
+    dom.hudEl.classList.toggle('intro-focus-nitro', active && stepIdx === 2);
+    dom.hudEl.classList.toggle('intro-focus-cubes', active && stepIdx === 3);
+  }
+  if (!dom.introCoachEl) return;
+  // Hide the coach once the intro is finished so it never sits on top of the results card
+  if (!active || state.intro.finished) {
+    if (!dom.introCoachEl.hidden) dom.introCoachEl.hidden = true;
+    return;
+  }
+  if (dom.introCoachEl.hidden) dom.introCoachEl.hidden = false;
+
+  const prompt = getIntroPromptState(state.intro, primary);
+  if (!prompt) return;
+
+  dom.introCoachEl.classList.toggle('all-done', prompt.allDone);
+  setText('intro_badge', dom.introCoachBadgeEl, prompt.badge);
+  setText('intro_title', dom.introCoachTitleEl, prompt.title);
+  setText('intro_hint', dom.introCoachHintEl, prompt.hint);
+  setScaleX('intro_fill', dom.introCoachFillEl, prompt.progress);
+
+  dom.introPipNodes.forEach((pip, i) => {
+    const step = INTRO_STEPS[i];
+    if (!step) return;
+    const isDone = Boolean(state.intro.completedSteps[i]);
+    const isCurrent = state.intro.stepIdx === i;
+    const cls = isDone ? 'intro-pip done' : (isCurrent ? 'intro-pip active' : 'intro-pip');
+    setClass(`intro_pip_cls_${i}`, pip, cls);
+    setText(`intro_pip_txt_${i}`, pip, isDone ? `✓ ${step.shortLabel}` : `${step.num} ${step.shortLabel}`);
+  });
+}
+
 export function updateHUD(dt, getSortedRacersFn) {
   const primary = getLocalPrimaryRacer();
   if (!primary) return;
+
+  updateIntroCoachHUD(primary);
 
   const sorted = getSortedRacersFn();
   const primaryRank = sorted.indexOf(primary) + 1;
@@ -346,8 +394,8 @@ export function updateHUD(dt, getSortedRacersFn) {
     }
   }
 
-  // Signature Track Mechanic HUD (fixed: reads `primary`, not hardcoded `player`, and skips when hidden in split mode!)
-  if (!split && state.currentCourse && dom.trackMechPillEl) {
+  // Signature Track Mechanic HUD (fixed: reads `primary`, not hardcoded `player`, and skips when hidden in split/intro mode!)
+  if (!split && !isIntroMode() && state.currentCourse && dom.trackMechPillEl) {
     const c = state.currentCourse;
     const physNow = getCoursePhysics(c, primary.u, primary);
     let label = '';
@@ -415,11 +463,47 @@ export function updateHUD(dt, getSortedRacersFn) {
       label = '💚 HARD-LIGHT';
       val = primary.isDrifting ? 'CONSTRUCT CHARGE' : 'LOOP TRACK';
       hot = primary.isDrifting;
-    } else if (c.id === 'watchtower') {
-      label = '🦅 ZERO-G GLIDE';
-      val = primary.glideTimer > 0 ? `GLIDING ${primary.glideTimer.toFixed(1)}s` : 'HIT LAUNCH PADS';
-      hot = primary.glideTimer > 0;
-      barFrac = Math.min(1, (primary.glideTimer || 0) / 3.2);
+    } else if (c.id === 'storm') {
+      label = '⛈ WEATHER';
+      const sh = getStormHud(primary);
+      if (sh) {
+        val = sh.val;
+        hot = sh.hot;
+        warn = sh.warn;
+      }
+    } else if (c.id === 'monorail') {
+      label = '🚝 MONORAIL';
+      const mh = getMonorailHud(primary);
+      if (mh) {
+        val = mh.val;
+        hot = mh.hot;
+        warn = mh.warn;
+      }
+    } else if (c.id === 'carnival') {
+      label = '🎡 ON THE BEAT';
+      const ph = getCarnivalBeatPhase();
+      const combo = primary.beatCombo || 0;
+      const recent = state.raceElapsed - (primary.lastBeatHit ?? -99) < 2.5;
+      val = combo > 1 && recent ? `COMBO x${combo}!` : (combo === 1 && recent ? 'ON BEAT!' : 'HIT PADS ON THE BEAT');
+      hot = combo > 0 && recent;
+      if (ph !== null) barFrac = 1 - ph;
+    } else if (c.id === 'canyon') {
+      label = '🌪 UPDRAFTS';
+      const th = getThermalHud(primary);
+      if (th) {
+        val = th.val;
+        hot = th.hot;
+        barFrac = th.frac;
+      }
+    } else if (c.id === 'harbour') {
+      label = '🕰 DRAWBRIDGE';
+      const bh = getDrawbridgeHud();
+      if (bh) {
+        val = bh.val;
+        hot = bh.hot;
+        warn = bh.warn;
+        barFrac = bh.frac;
+      }
     } else if (c.id === 'blackhole') {
       label = '🕳 SINGULARITY';
       const dilated = physNow.zoneTag === 'TIME DILATION';

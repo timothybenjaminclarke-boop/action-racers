@@ -1110,3 +1110,194 @@
 body.online-active #hud:not(.split-mode) .lap-panel {
   margin-top: 24px;
 }
+
+/* ================= INTRO TRACK STEP-BY-STEP COACH HUD ================= */
+#hud.intro-mode .lap-panel,
+#hud.intro-mode .place-badge,
+#hud.intro-mode .track-mech-pill,
+#hud.intro-mode .caption-panel {
+  display: none;
+}
+
+.intro-coach {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  justify-self: center;
+  align-self: start;
+  width: min(560px, 86vw);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 12;
+}
+
+.intro-step-pips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.intro-pip {
+  padding: 4px 6px;
+  background: rgba(9, 13, 30, 0.86);
+  color: rgba(255, 244, 214, 0.58);
+  border: 3px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  font-family: var(--font-comic);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-align: center;
+  transform: skewX(-6deg);
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+
+.intro-pip.active {
+  background: var(--yellow);
+  color: var(--ink);
+  box-shadow: 4px 4px 0 var(--ink), 0 0 14px rgba(255, 234, 0, 0.7);
+  transform: skewX(-6deg) scale(1.05);
+}
+
+.intro-pip.done {
+  background: var(--emerald);
+  color: var(--ink);
+}
+
+.intro-coach-body {
+  padding: 10px 16px 12px;
+  background: linear-gradient(160deg, #16214f 0%, var(--midnight) 100%);
+  border: 4px solid var(--ink);
+  box-shadow: 6px 6px 0 var(--ink), 0 0 22px rgba(0, 229, 255, 0.38);
+  transform: skewX(-4deg);
+  text-align: center;
+}
+
+.intro-coach.all-done .intro-coach-body {
+  background: linear-gradient(135deg, #00c853 0%, #00838f 100%);
+  box-shadow: 6px 6px 0 var(--ink), 0 0 26px rgba(0, 230, 118, 0.65);
+}
+
+.intro-coach-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.intro-coach-badge {
+  padding: 2px 8px;
+  background: var(--crimson);
+  color: var(--yellow);
+  border: 2.5px solid var(--ink);
+  font-family: var(--font-comic);
+  font-size: 0.78rem;
+  letter-spacing: 0.09em;
+}
+
+.intro-coach.all-done .intro-coach-badge {
+  background: var(--yellow);
+  color: var(--ink);
+}
+
+.intro-coach-title {
+  font-family: var(--font-comic);
+  font-size: clamp(1.25rem, 2.8vw, 1.65rem);
+  letter-spacing: 0.06em;
+  color: var(--yellow);
+  text-shadow: 2.5px 2.5px 0 var(--ink);
+  -webkit-text-stroke: 0.7px var(--ink);
+}
+
+.intro-coach.all-done .intro-coach-title {
+  color: var(--cream);
+}
+
+.intro-coach-hint {
+  font-family: var(--font-caption);
+  font-weight: 900;
+  font-size: 0.92rem;
+  letter-spacing: 0.05em;
+  color: var(--cream);
+  text-transform: uppercase;
+  text-shadow: 1.5px 1.5px 0 var(--ink);
+}
+
+.intro-coach-track {
+  height: 9px;
+  margin-top: 8px;
+  background: rgba(5, 7, 15, 0.65);
+  border: 2.5px solid var(--ink);
+  overflow: hidden;
+}
+
+.intro-coach-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, var(--cyan) 0%, var(--yellow) 100%);
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
+}
+
+.intro-coach.all-done .intro-coach-fill {
+  background: var(--yellow);
+}
+
+#hud.intro-focus-nitro .nitro-panel {
+  box-shadow: var(--panel-shadow), 0 0 24px rgba(255, 234, 0, 0.85);
+  border-color: var(--yellow);
+}
+
+#hud.intro-focus-cubes .powerup-slot {
+  box-shadow: var(--panel-shadow), 0 0 24px rgba(0, 229, 255, 0.9);
+  border-color: var(--cyan);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #hud.intro-focus-nitro .nitro-panel,
+  #hud.intro-focus-cubes .powerup-slot {
+    animation: intro-highlight-pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes intro-highlight-pulse {
+    0%, 100% { transform: skewX(-6deg) scale(1); }
+    50% { transform: skewX(-6deg) scale(1.04); }
+  }
+}
+
+@media (max-width: 640px) {
+  .intro-step-pips {
+    gap: 4px;
+  }
+  .intro-pip {
+    font-size: 0.62rem;
+    padding: 3px 3px;
+  }
+}
+
+/* =========================================================================
+   UX CLEANUP: compact HUD
+   ========================================================================= */
+.hud-icon-btn {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  font-size: 0.95rem;
+  letter-spacing: 0;
+  background: rgba(9, 13, 30, 0.82);
+  color: var(--cream);
+}
+
+.hud-icon-btn:hover {
+  background: var(--yellow);
+  color: var(--ink);
+}
+
+/* Returning players know the controls: drop the permanent key hints */
+#hud.hide-key-hints .nitro-panel .drift-hint {
+  display: none;
+}

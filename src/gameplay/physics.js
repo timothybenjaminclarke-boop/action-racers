@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { PALETTE, TOTAL_LAPS, SHORTCUT_WIDTH, DRIFT_TIER1_TIME, DRIFT_TIER2_TIME, DRIFT_TIER3_TIME } from '../config/constants.js';
 import {
   state,
+  isLocallySimulated,
+  isIntroMode,
   isTimeTrial,
   isLocal2P,
   isOnline2P,
@@ -24,6 +26,18 @@ import {
   makeTrackQuaternion,
 } from '../track/trackEngine.js';
 import { spawnComicBubble, spawnKirbyParticle } from '../fx/fxSystem.js';
+import { laySkidMarks, SKID_MARK_SPACING } from '../fx/skidMarks.js';
+import { updateThermals, applyThermalToRacer } from '../track/thermals.js';
+import { nextCombo, beatBonus } from '../utils/beatMath.js';
+import { updateMonorail, applyMonorailToRacer, isNearMonorail } from '../track/monorail.js';
+import { applyStormToRacer } from '../track/storm.js';
+import {
+  updateDrawbridge,
+  applyDrawbridgeToRacer,
+  drawbridgeBlocksLeftDeck,
+  takeDrawbridgeWarning,
+  isLocalPlayerApproachingBridge,
+} from '../track/drawbridge.js';
 import {
   computePortalWarpProgressBonus,
   isForwardSegmentBoundaryCrossing,
@@ -353,9 +367,26 @@ export function triggerAirborne(r, fromShortcut = false, fromCrest = false, from
   r.isBoosting = false;
 }
 
+// Respawn tuning: how far a stopped respawned car must sit from a boost pad, and its nitro level
+const RESPAWN_PAD_U_CLEAR = 0.016;   // along-track distance (pads trigger within 0.006)
+const RESPAWN_PAD_LAT_CLEAR = 7.5;   // sideways distance from the pad centre
+const RESPAWN_EDGE_MARGIN = 2.5;     // keep the car this far inside the deck edge
+const RESPAWN_NITRO = () => (isIntroMode() ? 65 : 40); // same as the race-start nitro in resetRace
+
+function findBoostPadNear(u, lat) {
+  for (const pad of state.boostPads || []) {
+    if (typeof pad.u !== 'number') continue;
+    let du = Math.abs(u - pad.u);
+    if (du > 0.5) du = 1 - du;
+    if (du < RESPAWN_PAD_U_CLEAR && Math.abs(lat - pad.lat) < RESPAWN_PAD_LAT_CLEAR) return pad;
+  }
+  return null;
+}
+
 // Trigger Superhero Rescue Beacon ONLY after falling past all possible lower road decks!
 export function beginFallToRescue(r) {
   const dir = r.dir || 1;
+  let islandRange = null; // segmented courses: the rescue must stay on this island
   r.recoveryState = 'falling';
   r.recoveryTimer = 0.45;
 
@@ -369,17 +400,65 @@ export function beginFallToRescue(r) {
     const segMin = segIdx / numSegs + 0.006;
     const segMax = (segIdx + 1) / numSegs - 0.012;
     r.rescueTargetU = THREE.MathUtils.clamp(r.airOriginU - 0.010 * dir, segMin, segMax);
+    islandRange = [segMin, segMax];
   } else {
     r.rescueTargetU = ((r.airOriginU - 0.012 * dir) % 1 + 1) % 1;
   }
+  // Never drop a rescued car onto a split's fork while the decks are still separating: that point
+  // sits right on the opening chasm, so a car placed there (often centred) falls straight back in.
+  // Move the target onto the fully-separated part of the deck on the side the car was on.
+  if (!r.airWasShortcut && !(state.currentCourse && state.currentCourse.segments)) {
+    for (const sp of (state.currentCourse?.splits || [])) {
+      const span = sp.end - sp.start;
+      const rampU = span * 0.22;
+      const tU = r.rescueTargetU;
+      let safeU = null;
+      if (dir === 1 && tU >= sp.start - 0.004 && tU < sp.start + rampU) safeU = sp.start + span * 0.26;
+      if (dir === -1 && tU <= sp.end + 0.004 && tU > sp.end - rampU) safeU = sp.end - span * 0.26;
+      if (safeU !== null) {
+        r.rescueSkipAheadU = (safeU - tU) * dir;
+        r.rescueTargetU = safeU;
+        break;
+      }
+    }
+  }
   const tInfo = getRoadDeckInfo(r.rescueTargetU);
+  // Never respawn onto a closed drawbridge fork: use the quay road side instead
+  const bridgeClosed = drawbridgeBlocksLeftDeck(r.rescueTargetU);
   if (tInfo.isSplit && tInfo.rightDeck) {
-    r.rescueTargetLat = r.lat >= 0 ? tInfo.rightDeck.center : tInfo.leftDeck.center;
+    r.rescueTargetLat = (r.lat >= 0 || bridgeClosed) ? tInfo.rightDeck.center : tInfo.leftDeck.center;
+  } else if (bridgeClosed) {
+    r.rescueTargetLat = 4;
   } else {
     r.rescueTargetLat = 0;
   }
+  // Respawning from a standstill on top of a boost pad would launch the car instantly: slide the
+  // drop point sideways off the pad (staying on the same deck), or back up behind it if it can't fit.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const pad = findBoostPadNear(r.rescueTargetU, r.rescueTargetLat);
+    if (!pad) break;
+    const info = getRoadDeckInfo(r.rescueTargetU);
+    const deck = (info.isSplit && info.rightDeck && r.rescueTargetLat > 0) ? info.rightDeck : info.leftDeck;
+    const lo = deck.min + RESPAWN_EDGE_MARGIN;
+    const hi = deck.max - RESPAWN_EDGE_MARGIN;
+    const options = [pad.lat - RESPAWN_PAD_LAT_CLEAR, pad.lat + RESPAWN_PAD_LAT_CLEAR]
+      .map((lat) => THREE.MathUtils.clamp(lat, lo, hi))
+      .filter((lat) => Math.abs(lat - pad.lat) >= RESPAWN_PAD_LAT_CLEAR - 0.01)
+      .sort((a, b) => Math.abs(a - deck.center) - Math.abs(b - deck.center));
+    if (options.length) {
+      r.rescueTargetLat = options[0];
+    } else {
+      r.rescueTargetU = ((pad.u - RESPAWN_PAD_U_CLEAR * dir) % 1 + 1) % 1;
+    }
+  }
+  // Backing off a pad must never carry the rescue across a portal onto another island
+  if (islandRange) {
+    r.rescueTargetU = THREE.MathUtils.clamp(r.rescueTargetU, islandRange[0], islandRange[1]);
+  }
+
   const tf = sampleTrack(r.rescueTargetU);
-  const tElev = (tInfo.isSplit && r.rescueTargetLat > 0 && tInfo.rightDeck) ? tInfo.rightDeck.elev : tInfo.leftDeck.elev;
+  const tInfoFinal = getRoadDeckInfo(r.rescueTargetU);
+  const tElev = (tInfoFinal.isSplit && r.rescueTargetLat > 0 && tInfoFinal.rightDeck) ? tInfoFinal.rightDeck.elev : tInfoFinal.leftDeck.elev;
   r.rescueTargetPos.copy(tf.pos)
     .addScaledVector(tf.right, r.rescueTargetLat)
     .addScaledVector(tf.up, 0.25 + tElev);
@@ -645,12 +724,25 @@ export function updateFallAndRecovery(r, dt, ctrl = null) {
       if (backDelta < 0 && backDelta > -0.15) {
         r.totalProgress = Math.max(-0.02, r.totalProgress + backDelta);
       }
+      // Rescue moved forward past a split fork: keep race progress in step with the new position
+      if (r.rescueSkipAheadU > 0 && backDelta > 0 && backDelta < 0.1) {
+        r.totalProgress += backDelta;
+      }
+      r.rescueSkipAheadU = 0;
       r.lapCooldown = Math.max(r.lapCooldown || 0, 1.5);
       r.u = r.rescueTargetU;
       r.lat = r.rescueTargetLat;
       r.relYaw = 0;
       r.latVel = 0;
-      r.speed = 26;
+      // Respawn from a standstill with nitro back at its race-start level and no carried-over boost
+      r.speed = 0;
+      r.nitro = RESPAWN_NITRO(r);
+      r.isBoosting = false;
+      r.padBoostTimer = 0;
+      r.miniTurboTimer = 0;
+      r.isDrifting = false;
+      r.driftCharge = 0;
+      r.driftTier = 0;
       r.driftSlip = 0;
       r.invulnTimer = 1.6;
       if (isLocalHumanRacer(r)) {
@@ -700,7 +792,7 @@ export function syncRacerStatusVisuals(r, dt) {
     r.visual.dizzyRing.visible = showDizzy;
     if (showDizzy) r.visual.dizzyRing.rotation.y += dt * 7.5;
   }
-  if (r.visual.gliderWings) r.visual.gliderWings.visible = (r.glideTimer || 0) > 0;
+  if (r.visual.gliderWings) r.visual.gliderWings.visible = (r.glideTimer || 0) > 0 || (r.airLift || 0) > 0.5;
 }
 
 // Driving on an Elevated Upper Shorter Golden Sky-Bridge (supports Player 1, Player 2 & AI!)
@@ -754,6 +846,7 @@ export function updateJumpDeckDriving(r, dt, ctrl = null) {
     const NITRO_RATE = 26;
     const wantsNitro = !locked && !ctrl.drift && ctrl.nitro && r.nitro > 3 && r.speed > 14;
     r.isBoosting = wantsNitro;
+    r.brakeInput = accelInput < 0 && r.speed > 4;
     if (r.isBoosting) r.nitro = Math.max(0, r.nitro - NITRO_RATE * st.nitroBurnMult * dt);
 
     const boosting = r.isBoosting || r.padBoostTimer > 0 || r.miniTurboTimer > 0 || superActive;
@@ -1128,6 +1221,7 @@ export function updateShortcutDriving(r, dt, ctrl) {
   const NITRO_RATE = 26;
   const wantsNitro = !controlLocked && r.phantomTimer <= 0 && !r.isDrifting && !ctrl.drift && ctrl.nitro && r.nitro > 3 && r.speed > 14;
   r.isBoosting = wantsNitro;
+  r.brakeInput = accelInput < 0 && r.speed > 4;
   if (r.isBoosting) r.nitro = Math.max(0, r.nitro - NITRO_RATE * st.nitroBurnMult * dt);
 
   const superActive = r.superOverdriveTimer > 0;
@@ -1267,7 +1361,7 @@ export function updateRacerTransform(r, dt) {
     : 0;
   const pos = fUndir.pos.clone()
     .addScaledVector(fUndir.right, r.lat)
-    .addScaledVector(fUndir.up, 0.08 + r.deckElev + hoverH + (r.hopHeight || 0));
+    .addScaledVector(fUndir.up, 0.08 + r.deckElev + hoverH + (r.hopHeight || 0) + (r.airLift || 0));
   r.worldPos.copy(pos);
 
   const trackQuat = makeTrackQuaternion(fDir);
@@ -1282,7 +1376,9 @@ export function updateRacerTransform(r, dt) {
 
   r.visual.root.position.copy(pos);
   r.visual.root.quaternion.copy(trackQuat).multiply(pipeQuat).multiply(yawQuat).multiply(rollQuat);
-  if (r.visual.gliderWings) r.visual.gliderWings.visible = (r.glideTimer || 0) > 0;
+  // Updraft Canyon: pitch the nose along the flight arc (up on the climb, down on the descent)
+  if (r.airPitch) r.visual.root.quaternion.multiply(_airPitchQuat.setFromAxisAngle(_xAxis, -r.airPitch));
+  if (r.visual.gliderWings) r.visual.gliderWings.visible = (r.glideTimer || 0) > 0 || (r.airLift || 0) > 0.5;
 
   if (r.phantomTimer > 0) {
     r.visual.root.visible = true;
@@ -1319,11 +1415,40 @@ export function updateRacerTransform(r, dt) {
     r.visual.driftSparks.forEach((sp) => { sp.visible = false; });
   }
 
+  // Tyre skid marks while drifting on the deck (one pair every SKID_MARK_SPACING units of travel)
+  const grounded = (r.hopHeight || 0) < 0.25 && !((r.stats && r.stats.hoverHeight) > 0);
+  if (r.isDrifting && grounded && r.speed > 18) {
+    r.skidAccum = (r.skidAccum || 0) + r.speed * dt;
+    if (r.skidAccum > SKID_MARK_SPACING) {
+      r.skidAccum = 0;
+      laySkidMarks(r, Math.min(1, (r.driftTier || 0) / 3));
+    }
+  } else {
+    r.skidAccum = 0;
+  }
+
+  // Brake lights flare bright when the driver brakes
+  if (r.visual.taillightMat) {
+    const braking = Boolean(r.brakeInput);
+    if (r.visual.brakeLit !== braking) {
+      r.visual.brakeLit = braking;
+      r.visual.taillightMat.color.setHex(braking ? 0xff5a7a : PALETTE.crimson);
+    }
+  }
+
+  // Nitro exhaust trail behind rival cars (not your own: from the chase camera it would hide your car)
+  if (boosting && !isLocalHumanRacer(r) && Math.random() < 0.4) {
+    const back = fDir.tan.clone().multiplyScalar(-1);
+    const trailPos = pos.clone().addScaledVector(back, 2.1).addScaledVector(fUndir.up, 0.55);
+    spawnKirbyParticle(trailPos, back.multiplyScalar(9 + Math.random() * 5), 'krackle');
+  }
+
   syncRacerStatusVisuals(r, dt);
 }
 
 export function checkBoostPads(r) {
   if (r.padCooldown > 0 || r.recoveryState !== 'none' || r.activeJumpDeckIdx >= 0) return;
+  if ((r.airLift || 0) > 1.5) return; // flying over pads on an updraft
   const st = r.stats || { topSpeedMult: 1, boostMult: 1 };
   const dims = getCarCollisionDims(r);
   const isSeg = Boolean(state.currentCourse && state.currentCourse.segments && state.currentCourse.segments.length > 1);
@@ -1346,12 +1471,33 @@ export function checkBoostPads(r) {
       const effB = 1 + ((st.boostMult || 1) - 1) * 0.45;
       r.speed = Math.max(r.speed, Math.min(156, 76 * st.topSpeedMult * effB));
 
+      // Midnight Carnival: on-beat pad hits boost harder and chain into combos
+      const beat = state.currentCourse && state.currentCourse.beat;
+      if (beat) {
+        r.beatCombo = nextCombo(r.beatCombo || 0, r.lastBeatHit ?? -99, state.raceElapsed, beat);
+        if (r.beatCombo > 0) {
+          r.lastBeatHit = state.raceElapsed;
+          const bonus = beatBonus(r.beatCombo);
+          r.padBoostTimer += bonus.boostSec;
+          r.nitro = Math.min(100, r.nitro + bonus.nitro);
+          r.speed = Math.min(156, r.speed * bonus.speedMult);
+          if (isLocalHumanRacer(r)) {
+            sound.playBoostBlast(false);
+            sound.playDriftTier(Math.min(3, r.beatCombo));
+            addCameraShake(r, 0.4);
+            spawnComicBubble(r.beatCombo > 1 ? `COMBO x${r.beatCombo}!` : 'ON BEAT!', r.worldPos, 'boost', 1.0 + Math.min(r.beatCombo, 4) * 0.05);
+            setCaption('ON THE BEAT', r.beatCombo > 1 ? `COMBO x${r.beatCombo}` : 'BIGGER BOOST', 1.6);
+          }
+          break;
+        }
+      }
+
       if (isLocalHumanRacer(r)) {
         sound.playBoostBlast(true);
         addCameraShake(r, 0.32);
         const word = Math.random() > 0.5 ? 'ZOOM!' : 'WHOOSH!';
         spawnComicBubble(word, r.worldPos, 'boost', 1.05);
-        setCaption('BOOST!', 'MAX THRUST', 2.0);
+        setCaption('BOOST!', beat ? 'HIT THE NEXT ONE ON THE BEAT' : 'MAX THRUST', 2.0);
       } else {
         spawnComicBubble('ZOOM!', r.worldPos, 'boost', 0.85);
       }
@@ -1487,6 +1633,7 @@ export function updateHumanRacerPhysics(r, ctrl, dt) {
     if (isPrimaryLocal) setCaption('NITRO!', 'FULL THRUST', 2.0);
   }
   r.isBoosting = wantsNitro;
+  r.brakeInput = accelInput < 0 && r.speed > 4;
   if (r.isBoosting) {
     r.nitro = Math.max(0, r.nitro - NITRO_RATE * st.nitroBurnMult * phys.nitroBurnMult * dt);
   }
@@ -1521,7 +1668,7 @@ export function updateHumanRacerPhysics(r, ctrl, dt) {
   r.speed = THREE.MathUtils.clamp(r.speed, -14, maxCap);
 
   // Drift can ONLY run when NOT actively firing Nitro (strictly sequential!)
-  const canHoldDrift = !controlLocked && !r.isBoosting && r.frozenTimer <= 0 && ctrl.drift && r.speed > 22;
+  const canHoldDrift = !controlLocked && !r.isBoosting && r.frozenTimer <= 0 && ctrl.drift && r.speed > 22 && (r.airLift || 0) < 0.5;
   const f = sampleDirectedTrack(r.u, dir);
   const deckInfoPre = getRoadDeckInfo(r.u);
   const pipe = deckInfoPre.isSplit ? { depth: 0, elev: 0, slope: 0, bankAngle: 0, wallFrac: 0 } : getHalfPipeProfile(r.u, r.lat);
@@ -1799,12 +1946,16 @@ export function updateHumanRacerPhysics(r, ctrl, dt) {
   const carRight = f.right.clone().multiplyScalar(cosYaw).addScaledVector(f.tan, -sinYaw);
 
   if (boosting) {
-    const backDir = carForward.clone().multiplyScalar(-14);
+    // Exhaust used to spawn 2 particles EVERY frame (240/s at 120 FPS) aimed straight back at the chase
+    // camera, burying the player's own car. Now time-based (~36/s at any frame rate) and splayed outward.
+    const backDir = carForward.clone().multiplyScalar(-6);
     const exhaustBase = r.worldPos.clone()
       .addScaledVector(carForward, -3.1)
       .addScaledVector(f.up, 0.72);
     const colors = ['krackle', 'yellow', 'crimson'];
     for (let k = 0; k < 2; k++) {
+      if (Math.random() > Math.min(1, dt * 18)) continue;
+      const sideDir = backDir.clone().addScaledVector(carRight, (k === 0 ? -1 : 1) * 3.5);
       const jitter = new THREE.Vector3(
         (Math.random() - 0.5) * 2.0,
         (Math.random() - 0.5) * 1.0,
@@ -1812,11 +1963,11 @@ export function updateHumanRacerPhysics(r, ctrl, dt) {
       );
       spawnKirbyParticle(
         exhaustBase.clone().addScaledVector(carRight, (k === 0 ? -0.6 : 0.6)).add(jitter.clone().multiplyScalar(0.35)),
-        backDir.clone().add(jitter.multiplyScalar(2.2)),
+        sideDir.add(jitter.multiplyScalar(2.2)),
         colors[Math.floor(Math.random() * colors.length)]
       );
     }
-  } else if (r.isDrifting && Math.random() < 0.85) {
+  } else if (r.isDrifting && Math.random() < Math.min(1, dt * 45)) {
     const rearPos = r.worldPos.clone()
       .addScaledVector(carForward, -1.8)
       .addScaledVector(carRight, (Math.random() > 0.5 ? 1.15 : -1.15))
@@ -1850,7 +2001,52 @@ export function updateHumanRacerPhysics(r, ctrl, dt) {
 // Shared finish-line crossing helper supporting custom course.finishU (fixes Galactic Warpway finishing at a real Checkered Finish Line!)
 
 // Update Interactive Signature Track Features (Atlantis Currents, Themyscira Jump Ramps, Apokolips Geysers, Speed Force Gates!)
+const _airPitchQuat = new THREE.Quaternion();
+const _xAxis = new THREE.Vector3(1, 0, 0);
+
+const THERMAL_EVENTS = {
+  onEnter(r) {
+    if (isLocalHumanRacer(r)) {
+      sound.playHop();
+      sound.playBoostBlast(true);
+      spawnComicBubble('UPDRAFT!', r.worldPos, 'boost', 1.0);
+    }
+  },
+  onRing(r, got, total) {
+    if (isLocalHumanRacer(r)) {
+      sound.playDriftTier(Math.min(3, got));
+      spawnComicBubble(`RING ${got}/${total}`, r.worldPos, 'action', 0.85);
+    }
+  },
+  onPerfect(r) {
+    if (isLocalHumanRacer(r)) {
+      sound.playBoostBlast(false);
+      spawnComicBubble('PERFECT GLIDE!', r.worldPos, 'boost', 1.15);
+      setCaption('PERFECT GLIDE', 'ALL RINGS • NITRO REFILL', 2.0);
+    }
+  },
+};
+
 export function updateCourseFeatures(dt, time) {
+  // 0a. Updraft Canyon wind columns + rings
+  updateThermals(dt, time);
+
+  // 0b. Monorail Junction train (horn + caption on departure for players near the straight)
+  if (updateMonorail(dt, time) && state.racers.some((r) => isNearMonorail(r))) {
+    sound.playTone(311.1, 0.55, 'sawtooth', 0.07);
+    sound.playTone(370, 0.55, 'sawtooth', 0.07);
+    setCaption('MONORAIL', 'TRAIN DEPARTING • LEFT LANE ◄', 2.2);
+  }
+
+  // 0. Clocktower Harbour drawbridge cycle (bells + caption for players heading toward it)
+  updateDrawbridge(dt, time);
+  if (takeDrawbridgeWarning() && state.racers.some((r) => isLocalPlayerApproachingBridge(r))) {
+    sound.playTone(1318.5, 0.32, 'triangle', 0.12);
+    sound.playTone(1568, 0.32, 'triangle', 0.12, 0.22);
+    sound.playTone(1318.5, 0.32, 'triangle', 0.12, 0.6);
+    sound.playTone(1568, 0.32, 'triangle', 0.12, 0.82);
+    setCaption('DRAWBRIDGE', 'LIFTING — KEEP RIGHT ►', 2.4);
+  }
   // 1. Animate Apokolips Erupting Lava Geysers & check hazards
   for (const gz of state.courseFeatures.geysers) {
     const cyc = ((time * 0.55 + gz.phase) % 4.0);
@@ -2037,7 +2233,38 @@ export function updateCourseFeatures(dt, time) {
       r.lightningTimer = Math.max(0, r.lightningTimer - dt);
       if (r.lightningTimer <= 0) r.lightningChain = 0;
     }
+    // New track features only act on cars this client simulates (snapshot copies get their
+    // glide height etc. from the network, and must not be tugged by local effects)
+    const simulatedHere = isLocallySimulated(r);
+
+    // Updraft Canyon: catch vents, ride the arc, collect rings
+    if (simulatedHere) applyThermalToRacer(r, THERMAL_EVENTS);
+
+    // Storm Coast: slick storm puddles / dawn boost puddles (per car's own lap)
+    if (simulatedHere) applyStormToRacer(r, (rr) => {
+      if (isLocalHumanRacer(rr)) {
+        sound.playBoostBlast(true);
+        spawnComicBubble('SUNBURST!', rr.worldPos, 'boost', 0.9);
+      }
+    });
+
+    // Monorail Junction: slipstream tow under / behind the train
+    if (simulatedHere) applyMonorailToRacer(r, dt, (rr, zone) => {
+      if (isLocalHumanRacer(rr)) {
+        sound.playBoostBlast(true);
+        spawnComicBubble(zone === 'under' ? 'UNDER THE TRAIN!' : 'SLIPSTREAM!', rr.worldPos, 'boost', 1.0);
+      }
+    });
+
     if (r.recoveryState !== 'none' || r.onShortcut || r.activeJumpDeckIdx >= 0) continue;
+
+    // Clocktower Harbour: bollards funnel cars off the closed bridge lane
+    if (simulatedHere) applyDrawbridgeToRacer(r, dt, (pushed) => {
+      if (isLocalHumanRacer(pushed)) {
+        spawnComicBubble('BRIDGE UP!', pushed.worldPos, 'impact', 0.9);
+        sound.playTone(196, 0.12, 'square', 0.08);
+      }
+    });
 
     // Atlantis Slipstream Water Currents (tightened trigger so you pass right through the ring!)
     if (r.featureCooldown <= 0 && state.courseFeatures.currents.length) {
@@ -2323,6 +2550,20 @@ export function handlePlayerLapCrossing(r, prevU, ds) {
   if (!didCrossFinishLine(prevU, r.u, dir, ds, state.currentCourse && typeof state.currentCourse.finishU === 'number' ? state.currentCourse.finishU : 0)) return;
 
   const completedLaps = Math.floor(r.totalProgress + 0.08);
+  if (isIntroMode()) {
+    if (state.intro && state.intro.stepIdx >= 5 && !r.finished) {
+      state.intro.finished = true;
+      r.finished = true;
+      r.finishTime = state.raceElapsed;
+      spawnComicBubble('READY TO RACE!', r.worldPos, 'action', 1.35);
+      _showFinishScreen?.();
+    } else if (completedLaps >= r.lap) {
+      r.lap = completedLaps + 1;
+      r.lapCooldown = 2.6;
+      sound.playTone(659.25, 0.14, 'triangle', 0.14);
+    }
+    return;
+  }
   if (completedLaps >= TOTAL_LAPS && !r.finished) {
     if (isTimeTrial() && r === getLocalPrimaryRacer()) {
       const splitTime = Math.max(0.01, state.raceElapsed - state.ttLapStart);
@@ -2390,6 +2631,8 @@ export function handlePlayerLapCrossing(r, prevU, ds) {
 }
 
 export function updateAIRacer(r, dt) {
+  // AI-driven cars (incl. the player's car on the post-finish cool-down lap) never hold the brake
+  r.brakeInput = false;
   // Save pre-step state for swept anti-tunneling collision checks!
   r.prevU = r.u;
   r.prevLat = r.lat;

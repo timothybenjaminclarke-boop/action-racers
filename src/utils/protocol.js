@@ -66,6 +66,9 @@ export function packRacerState(r) {
     flags,
     +(r.finishTime || 0).toFixed(3),
     wx, wy, wz,
+    // Updraft Canyon glide (height above the road, nose pitch) so the other player sees it exactly
+    +(r.airLift || 0).toFixed(2),
+    +(r.airPitch || 0).toFixed(3),
   ];
 }
 
@@ -81,8 +84,9 @@ function clampFinite(val, min, max, fallback = 0) {
  * Prevents prototype/non-array destructuring crashes and NaN propagation into sampleTrack().
  */
 export function validateRemoteSnapshot(snap, { maxShortcuts = 4, maxJumpDecks = 4 } = {}) {
-  if (!Array.isArray(snap) || snap.length !== 29) return null;
-  for (let i = 0; i < 29; i++) {
+  // 31 fields (29 accepted from older builds; glide fields then default to 0)
+  if (!Array.isArray(snap) || (snap.length !== 29 && snap.length !== 31)) return null;
+  for (let i = 0; i < snap.length; i++) {
     if (typeof snap[i] !== 'number' || !Number.isFinite(snap[i])) return null;
   }
   const uRaw = snap[0];
@@ -117,11 +121,13 @@ export function validateRemoteSnapshot(snap, { maxShortcuts = 4, maxJumpDecks = 
   const wx = clampFinite(snap[26], -10000, 10000, 0);
   const wy = clampFinite(snap[27], -10000, 10000, 0);
   const wz = clampFinite(snap[28], -10000, 10000, 0);
+  const lift = snap.length > 29 ? clampFinite(snap[29], 0, 30, 0) : 0;
+  const pitch = snap.length > 29 ? clampFinite(snap[30], -1.5, 1.5, 0) : 0;
 
   return {
     u, lat, spd, yaw, slip, steer, elev, lap, prog, dir, recCode,
     scCode, scU, scLat, jdCode, jdU, jdLat, hopH,
-    shT, frT, spT, phT, suT, glT, flags, finT, wx, wy, wz,
+    shT, frT, spT, phT, suT, glT, flags, finT, wx, wy, wz, lift, pitch,
   };
 }
 

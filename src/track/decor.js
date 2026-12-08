@@ -7,7 +7,8 @@ import {
   attachInkOutline,
   toonMat,
 } from '../rendering/scene.js';
-import { getBuildingTextures } from '../rendering/textures.js';
+import { getBuildingTextures, getHarbourWaterTexture, getCanyonStrataTexture, getCarnivalStripeTexture, getOceanTexture } from '../rendering/textures.js';
+import { beatLightMat, registerCarnivalRide } from './carnival.js';
 import {
   getRoadDeckInfo,
   sampleTrack,
@@ -1547,3 +1548,917 @@ export function buildStarBattleDecor(_course) {
   }
 }
 
+
+// =========================================================================
+// CLOCKTOWER HARBOUR: dusk harbour water, warehouses, container yard, cranes,
+// a lighthouse with a sweeping beam, moored sailboats, quay lamps and a skyline
+// =========================================================================
+export function buildHarbourDecor(_course) {
+  const rand = makeSeededRand(1887);
+  const WATER_Y = 4;
+
+  // Harbour water sheet under the whole course
+  const water = new THREE.Mesh(
+    new THREE.PlaneGeometry(6000, 6000),
+    new THREE.MeshBasicMaterial({ map: getHarbourWaterTexture(), fog: true })
+  );
+  water.rotation.x = -Math.PI / 2;
+  water.position.y = WATER_Y;
+  water.renderOrder = -1;
+  worldGroup.add(water);
+
+  const bldgTextures = getBuildingTextures();
+  const brickMats = [0xffd2a8, 0xd9e3ff, 0xffe8c2].map((tint, k) => toonMat(tint, { map: bldgTextures[k % bldgTextures.length] }));
+  const roofMat = toonMat(0x3a2b3f);
+  const warmLampMat = new THREE.MeshBasicMaterial({ color: 0xffc46b });
+  const redLightMat = new THREE.MeshBasicMaterial({ color: PALETTE.crimson });
+  const ironMat = toonMat(0x232331);
+
+  const isClear = (x, z, r) => minDistToCurrentTrack(x, z) > r;
+
+  // Brick warehouses with lit windows on piers
+  let placed = 0;
+  let attempts = 0;
+  while (placed < 28 && attempts < 900) {
+    attempts++;
+    const x = -420 + rand() * 1250;
+    const z = -760 + rand() * 1500;
+    const w = 26 + rand() * 26;
+    const d = 20 + rand() * 18;
+    const h = 16 + rand() * 26;
+    if (!isClear(x, z, Math.max(w, d) * 0.7 + 22)) continue;
+    const g = new THREE.Group();
+    g.position.set(x, WATER_Y, z);
+    g.rotation.y = rand() * Math.PI;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), brickMats[placed % brickMats.length]);
+    body.position.y = h * 0.5;
+    attachInkOutline(body, 0.4);
+    const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.01, d * 0.62, 7, 4, 1), roofMat);
+    roof.rotation.y = Math.PI / 4;
+    roof.scale.set(w / d, 1, 1);
+    roof.position.y = h + 3.5;
+    g.add(body, roof);
+    worldGroup.add(g);
+    placed++;
+  }
+
+  // Container yard: colourful stacks in tidy rows
+  const containerColors = [0xd84315, 0x1565c0, 0xf9a825, 0x00897b, 0x6a1b9a, 0xc62828];
+  const containerMats = containerColors.map((c) => toonMat(c));
+  const containerGeo = new THREE.BoxGeometry(6, 5.6, 14);
+  placed = 0;
+  attempts = 0;
+  while (placed < 22 && attempts < 600) {
+    attempts++;
+    const x = -320 + rand() * 900;
+    const z = 180 + rand() * 520;
+    if (!isClear(x, z, 30)) continue;
+    const stack = 1 + Math.floor(rand() * 3);
+    const rowYaw = rand() > 0.5 ? 0 : Math.PI / 2;
+    for (let k = 0; k < stack; k++) {
+      const box = new THREE.Mesh(containerGeo, containerMats[(placed + k) % containerMats.length]);
+      box.position.set(x, WATER_Y + 2.8 + k * 5.7, z);
+      box.rotation.y = rowYaw;
+      attachInkOutline(box, 0.18);
+      worldGroup.add(box);
+    }
+    placed++;
+  }
+
+  // Dock cranes with blinking red tip lights
+  placed = 0;
+  attempts = 0;
+  while (placed < 4 && attempts < 300) {
+    attempts++;
+    const x = -300 + rand() * 1000;
+    const z = -700 + rand() * 1400;
+    if (!isClear(x, z, 46)) continue;
+    const g = new THREE.Group();
+    g.position.set(x, WATER_Y, z);
+    g.rotation.y = rand() * Math.PI * 2;
+    [-6, 6].forEach((side) => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(1.6, 52, 1.6), ironMat);
+      leg.position.set(side, 26, 0);
+      g.add(leg);
+    });
+    const top = new THREE.Mesh(new THREE.BoxGeometry(15, 3, 3), toonMat(0xf57c00));
+    top.position.y = 52;
+    const boom = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.2, 48), toonMat(0xf57c00));
+    boom.position.set(0, 54, 14);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(1.4, 8, 6), redLightMat);
+    tip.position.set(0, 56, 38);
+    attachInkOutline(top, 0.2);
+    attachInkOutline(boom, 0.2);
+    g.add(top, boom, tip);
+    worldGroup.add(g);
+    placed++;
+  }
+
+  // Lighthouse on the far point with a slowly sweeping beam
+  const lighthouseSpots = [[700, -620], [760, -520], [640, -700], [820, -420]];
+  const lhSpot = lighthouseSpots.find(([x, z]) => isClear(x, z, 40)) || lighthouseSpots[0];
+  {
+    const g = new THREE.Group();
+    g.position.set(lhSpot[0], WATER_Y, lhSpot[1]);
+    const rock = new THREE.Mesh(new THREE.CylinderGeometry(22, 28, 8, 9), toonMat(0x3b3f4d));
+    rock.position.y = 2;
+    g.add(rock);
+    for (let k = 0; k < 5; k++) {
+      const band = new THREE.Mesh(
+        new THREE.CylinderGeometry(7.2 - k * 0.6, 7.8 - k * 0.6, 12, 14),
+        toonMat(k % 2 === 0 ? 0xfff4d6 : PALETTE.crimson)
+      );
+      band.position.y = 12 + k * 12;
+      attachInkOutline(band, 0.3);
+      g.add(band);
+    }
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(4.6, 14, 10), warmLampMat);
+    lamp.position.y = 72;
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(6.5, 7, 12), roofMat);
+    cap.position.y = 79;
+    g.add(lamp, cap);
+    const beamPivot = new THREE.Group();
+    beamPivot.position.y = 72;
+    const beamGeo = new THREE.ConeGeometry(16, 300, 20, 1, true);
+    beamGeo.translate(0, -150, 0);
+    beamGeo.rotateZ(Math.PI / 2);
+    const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({
+      color: 0xffe0a3, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide,
+    }));
+    beamPivot.add(beam);
+    g.add(beamPivot);
+    state.animatedGlobes.push(beamPivot);
+    worldGroup.add(g);
+  }
+
+  // Moored sailboats bobbing in the basin
+  const hullMats = [toonMat(0xfff4d6), toonMat(0x1e3a5f), toonMat(0x8d2a2a)];
+  const sailMat = new THREE.MeshBasicMaterial({ color: 0xfff4d6, side: THREE.DoubleSide });
+  placed = 0;
+  attempts = 0;
+  while (placed < 18 && attempts < 800) {
+    attempts++;
+    const x = -380 + rand() * 1200;
+    const z = -760 + rand() * 1500;
+    if (!isClear(x, z, 28)) continue;
+    const g = new THREE.Group();
+    g.position.set(x, WATER_Y, z);
+    g.rotation.y = rand() * Math.PI * 2;
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(4, 2.4, 12), hullMats[placed % hullMats.length]);
+    hull.position.y = 0.9;
+    attachInkOutline(hull, 0.15);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 16, 6), ironMat);
+    mast.position.y = 9;
+    const sail = new THREE.Mesh(new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 2.4, -0.4), new THREE.Vector3(0, 16, -0.4), new THREE.Vector3(0, 2.4, -6.5),
+    ]), sailMat);
+    sail.geometry.setIndex([0, 1, 2]);
+    g.add(hull, mast, sail);
+    worldGroup.add(g);
+    placed++;
+  }
+
+  // Quay lamp posts along the road edges (skip split stretches so they never block forks)
+  const halfW = state.TRACK_WIDTH * 0.5;
+  const postGeo = new THREE.CylinderGeometry(0.35, 0.45, 9, 6);
+  const globeGeo = new THREE.SphereGeometry(1.05, 10, 8);
+  for (let i = 0; i < state.TRACK_SAMPLES; i += 20) {
+    const u = i / state.TRACK_SAMPLES;
+    const info = getRoadDeckInfo(u);
+    if (info.isSplit) continue;
+    const f = state.trackFrames[i];
+    if (f.up.y < 0.8) continue;
+    const side = (i / 20) % 2 === 0 ? -1 : 1;
+    const base = f.pos.clone().addScaledVector(f.right, side * (halfW + 3.2));
+    const post = new THREE.Mesh(postGeo, ironMat);
+    post.position.copy(base).add(new THREE.Vector3(0, 4.5, 0));
+    const globe = new THREE.Mesh(globeGeo, warmLampMat);
+    globe.position.copy(base).add(new THREE.Vector3(0, 9.6, 0));
+    worldGroup.add(post, globe);
+  }
+
+  // Distant waterfront skyline ring
+  for (let k = 0; k < 36; k++) {
+    const ang = (k / 36) * Math.PI * 2 + rand() * 0.08;
+    const rad = 1150 + rand() * 260;
+    const x = 260 + Math.cos(ang) * rad;
+    const z = Math.sin(ang) * rad;
+    const w = 40 + rand() * 60;
+    const h = 40 + rand() * 120;
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, w * 0.8), brickMats[k % brickMats.length]);
+    b.position.set(x, WATER_Y + h * 0.5, z);
+    b.lookAt(260, WATER_Y + h * 0.5, 0);
+    worldGroup.add(b);
+  }
+}
+
+// =========================================================================
+// UPDRAFT CANYON: sunset desert floor, banded mesas, hoodoo spires, gorge walls,
+// saguaro cacti and a ring of distant buttes
+// =========================================================================
+export function buildCanyonDecor(_course) {
+  const rand = makeSeededRand(2203);
+  const FLOOR_Y = 4;
+  // Strata-textured rock in a few warm tints (texture carries the banding)
+  const strata = getCanyonStrataTexture();
+  const bandColors = [0xffffff, 0xffd9c2, 0xe8b8a0, 0xfff0dc, 0xd9a088];
+  const bandMats = bandColors.map((c) => toonMat(c, { map: strata }));
+  const isClear = (x, z, r) => minDistToCurrentTrack(x, z) > r;
+
+  // Sand floor
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), toonMat(0xc27a45));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = FLOOR_Y;
+  worldGroup.add(floor);
+
+  // Banded mesas (tiered flat-topped buttes)
+  let placed = 0;
+  let attempts = 0;
+  while (placed < 11 && attempts < 900) {
+    attempts++;
+    const x = -900 + rand() * 1500;
+    const z = -800 + rand() * 1600;
+    const r = 34 + rand() * 50;
+    if (!isClear(x, z, r + 34)) continue;
+    const g = new THREE.Group();
+    g.position.set(x, FLOOR_Y, z);
+    const tiers = 3 + Math.floor(rand() * 3);
+    let y = 0;
+    for (let k = 0; k < tiers; k++) {
+      const h = 14 + rand() * 18;
+      const rr = r * (1 - k * 0.07);
+      const tier = new THREE.Mesh(new THREE.CylinderGeometry(rr * 0.96, rr, h, 9), bandMats[(placed + k) % bandMats.length]);
+      tier.position.y = y + h * 0.5;
+      tier.rotation.y = rand() * Math.PI;
+      attachInkOutline(tier, 0.5);
+      g.add(tier);
+      y += h;
+    }
+    worldGroup.add(g);
+    placed++;
+  }
+
+  // Hoodoo spires (stacked rock with a cap stone)
+  placed = 0;
+  attempts = 0;
+  while (placed < 46 && attempts < 1200) {
+    attempts++;
+    const x = -800 + rand() * 1300;
+    const z = -700 + rand() * 1400;
+    if (!isClear(x, z, 24)) continue;
+    const g = new THREE.Group();
+    g.position.set(x, FLOOR_Y, z);
+    const segs = 3 + Math.floor(rand() * 3);
+    let y = 0;
+    for (let k = 0; k < segs; k++) {
+      const h = 6 + rand() * 7;
+      const rad = 2.2 + rand() * 2.4 - k * 0.25;
+      const seg = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.8, rad, h, 7), bandMats[(k + placed) % bandMats.length]);
+      seg.position.y = y + h * 0.5;
+      g.add(seg);
+      y += h;
+    }
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(3.4, 8, 6), bandMats[2]);
+    cap.scale.set(1.2, 0.55, 1.2);
+    cap.position.y = y + 1;
+    attachInkOutline(cap, 0.2);
+    g.add(cap);
+    worldGroup.add(g);
+    placed++;
+  }
+
+  // Gorge walls: rock slabs lining stretches of the road (instanced for speed)
+  const halfW = state.TRACK_WIDTH * 0.5;
+  const wallGeo = new THREE.BoxGeometry(1, 1, 1);
+  const wallSpots = [];
+  for (let i = 0; i < state.TRACK_SAMPLES; i += 5) {
+    const zone = Math.floor((i / state.TRACK_SAMPLES) * 8);
+    if (zone % 2 === 1) continue; // alternate open desert and walled gorge
+    const f = state.trackFrames[i];
+    if (f.up.y < 0.8) continue;
+    [-1, 1].forEach((side) => {
+      const off = halfW + 16 + rand() * 10;
+      const p = f.pos.clone().addScaledVector(f.right, side * off);
+      if (!isClear(p.x, p.z, halfW + 10)) return;
+      const h = (f.pos.y - FLOOR_Y) + 14 + rand() * 30;
+      wallSpots.push({ x: p.x, z: p.z, h, w: 12 + rand() * 10, d: 12 + rand() * 10, yaw: Math.atan2(f.tan.x, f.tan.z) + (rand() - 0.5) * 0.5, m: Math.floor(rand() * bandMats.length) });
+    });
+  }
+  bandMats.forEach((mat, mi) => {
+    const spots = wallSpots.filter((w) => w.m === mi);
+    if (!spots.length) return;
+    const inst = new THREE.InstancedMesh(wallGeo, mat, spots.length);
+    const m4 = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    spots.forEach((w, k) => {
+      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), w.yaw);
+      m4.compose(new THREE.Vector3(w.x, FLOOR_Y + w.h * 0.5, w.z), q, new THREE.Vector3(w.w, w.h, w.d));
+      inst.setMatrixAt(k, m4);
+    });
+    inst.instanceMatrix.needsUpdate = true;
+    worldGroup.add(inst);
+  });
+
+  // Saguaro cacti
+  const cactusMat = toonMat(0x3f7d4a);
+  placed = 0;
+  attempts = 0;
+  while (placed < 40 && attempts < 900) {
+    attempts++;
+    const x = -800 + rand() * 1300;
+    const z = -700 + rand() * 1400;
+    if (!isClear(x, z, 16)) continue;
+    const g = new THREE.Group();
+    g.position.set(x, FLOOR_Y, z);
+    const h = 9 + rand() * 7;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.0, h, 8), cactusMat);
+    trunk.position.y = h * 0.5;
+    attachInkOutline(trunk, 0.12);
+    g.add(trunk);
+    [-1, 1].forEach((side) => {
+      if (rand() < 0.3) return;
+      const armY = h * (0.4 + rand() * 0.25);
+      const out = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 2.4, 6), cactusMat);
+      out.rotation.z = Math.PI / 2;
+      out.position.set(side * 1.6, armY, 0);
+      const upArm = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.6, 3.6, 6), cactusMat);
+      upArm.position.set(side * 2.7, armY + 1.6, 0);
+      g.add(out, upArm);
+    });
+    g.rotation.y = rand() * Math.PI;
+    worldGroup.add(g);
+    placed++;
+  }
+
+  // Distant buttes on the horizon
+  for (let k = 0; k < 28; k++) {
+    const ang = (k / 28) * Math.PI * 2 + rand() * 0.1;
+    const rad = 1050 + rand() * 150;
+    const w = 60 + rand() * 110;
+    const h = 50 + rand() * 120;
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.85, w, h, 7), bandMats[k % bandMats.length]);
+    b.position.set(-150 + Math.cos(ang) * rad, FLOOR_Y + h * 0.5, 80 + Math.sin(ang) * rad);
+    worldGroup.add(b);
+  }
+}
+
+// =========================================================================
+// MIDNIGHT CARNIVAL: Ferris wheel, carousel, striped tents, midway booths and a
+// roller coaster. Bulbs use shared beat-light materials that flash on the beat.
+// =========================================================================
+export function buildCarnivalDecor(course) {
+  const rand = makeSeededRand(3141);
+  const GROUND_Y = 10;
+  const isClear = (x, z, r) => minDistToCurrentTrack(x, z) > r;
+  const bulbColors = [0xff4fa0, 0xffd54f, 0x00e5ff, 0x76ff03];
+  const bulbGeo = new THREE.SphereGeometry(0.75, 8, 6);
+  const whiteMat = toonMat(0xfff4d6);
+  const steelMat = toonMat(0x3a3f5c);
+  const findSpot = (cands, r) => cands.find(([x, z]) => isClear(x, z, r));
+
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), toonMat(0x1b1630));
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = GROUND_Y;
+  worldGroup.add(ground);
+
+  // ---- Ferris wheel in the infield, facing the midway ----
+  {
+    const [cx0, cz0] = course.infieldCenter || [0, 0];
+    const spot = findSpot([[cx0, cz0], [cx0 + 30, cz0], [cx0 - 30, cz0 + 20], [cx0, cz0 - 40]], 52) || [cx0, cz0];
+    const R = 44;
+    const hubY = GROUND_Y + R + 10;
+    const g = new THREE.Group();
+    g.position.set(spot[0], 0, spot[1]);
+    g.rotation.y = Math.PI / 2;
+    [-1, 1].forEach((side) => {
+      [-1, 1].forEach((lean) => {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(1.6, hubY - GROUND_Y + 4, 1.6), steelMat);
+        leg.position.set(lean * 14, GROUND_Y + (hubY - GROUND_Y) / 2, side * 5);
+        leg.rotation.z = lean * -0.28;
+        g.add(leg);
+      });
+    });
+    const pivot = new THREE.Group();
+    pivot.position.y = hubY;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(R, 0.9, 8, 64), whiteMat);
+    attachInkOutline(rim, 0.15);
+    pivot.add(rim);
+    const SPOKES = 16;
+    const cabins = [];
+    for (let k = 0; k < SPOKES; k++) {
+      const a = (k / SPOKES) * Math.PI * 2;
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.5, R, 0.5), steelMat);
+      spoke.position.set(Math.cos(a) * R * 0.5, Math.sin(a) * R * 0.5, 0);
+      spoke.rotation.z = a - Math.PI / 2;
+      pivot.add(spoke);
+      // Rim bulbs
+      for (let b = 0; b < 3; b++) {
+        const ab = a + (b / 3) * (Math.PI * 2 / SPOKES);
+        const bulb = new THREE.Mesh(bulbGeo, beatLightMat(bulbColors[(k + b) % bulbColors.length]));
+        bulb.position.set(Math.cos(ab) * (R + 1.4), Math.sin(ab) * (R + 1.4), 0);
+        pivot.add(bulb);
+      }
+      // Hanging cabin (counter-rotated so it stays upright)
+      const cabPivot = new THREE.Group();
+      cabPivot.position.set(Math.cos(a) * R, Math.sin(a) * R, 0);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.6, 3.6), toonMat(bulbColors[k % bulbColors.length]));
+      cab.position.y = -3;
+      attachInkOutline(cab, 0.1);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(3.2, 1.8, 4), whiteMat);
+      roof.position.y = -0.4;
+      roof.rotation.y = Math.PI / 4;
+      cabPivot.add(cab, roof);
+      pivot.add(cabPivot);
+      cabins.push(cabPivot);
+    }
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 6, 16), beatLightMat(0xffd54f));
+    hub.rotation.x = Math.PI / 2;
+    pivot.add(hub);
+    g.add(pivot);
+    worldGroup.add(g);
+    registerCarnivalRide('wheel', { pivot, cabins });
+  }
+
+  // ---- Carousel with a candy-striped canopy and bobbing horses ----
+  {
+    const [cx0, cz0] = course.infieldCenter || [0, 0];
+    const spot = findSpot([[cx0 + 120, cz0 - 150], [cx0 - 60, cz0 - 170], [cx0 + 90, cz0 + 170], [cx0 - 90, cz0 + 150], [cx0 + 150, cz0 + 40]], 34);
+    if (spot) {
+      const g = new THREE.Group();
+      g.position.set(spot[0], GROUND_Y, spot[1]);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(18, 19, 2, 32), toonMat(0x8a1f6e));
+      base.position.y = 1;
+      const pivot = new THREE.Group();
+      const canopy = new THREE.Mesh(
+        new THREE.ConeGeometry(21, 9, 24, 1, true),
+        toonMat(0xffffff, { map: getCarnivalStripeTexture('#ff1744', '#fff4d6', 16) })
+      );
+      canopy.position.y = 17;
+      attachInkOutline(canopy, 0.3);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 13, 10), toonMat(0xffd54f));
+      pole.position.y = 7.5;
+      pivot.add(canopy, pole);
+      const horses = [];
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2;
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 11, 6), toonMat(0xffd54f));
+        rod.position.set(Math.cos(a) * 13, 7.5, Math.sin(a) * 13);
+        const horse = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.4, 4.2), toonMat([0xfff4d6, 0x00e5ff, 0xff4fa0][k % 3]));
+        horse.position.set(Math.cos(a) * 13, 5, Math.sin(a) * 13);
+        horse.rotation.y = -a;
+        horse.userData.baseY = 5;
+        attachInkOutline(horse, 0.08);
+        pivot.add(rod, horse);
+        horses.push(horse);
+        const bulb = new THREE.Mesh(bulbGeo, beatLightMat(bulbColors[k % bulbColors.length]));
+        bulb.position.set(Math.cos(a) * 20.5, 12.6, Math.sin(a) * 20.5);
+        pivot.add(bulb);
+      }
+      g.add(base, pivot);
+      worldGroup.add(g);
+      registerCarnivalRide('carousel', { pivot, horses });
+    }
+  }
+
+  // ---- Striped tents with pennants ----
+  const tentPairs = [['#ff1744', '#fff4d6'], ['#2962ff', '#fff4d6'], ['#ffd54f', '#8a1f6e'], ['#00c853', '#fff4d6']];
+  let placed = 0;
+  let attempts = 0;
+  while (placed < 14 && attempts < 900) {
+    attempts++;
+    const x = -400 + rand() * 1000;
+    const z = -600 + rand() * 1300;
+    const r = 8 + rand() * 7;
+    if (!isClear(x, z, r + 16)) continue;
+    const g = new THREE.Group();
+    g.position.set(x, GROUND_Y, z);
+    const [a, b] = tentPairs[placed % tentPairs.length];
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 6, 16, 1, true), toonMat(0xffffff, { map: getCarnivalStripeTexture(a, b, 12) }));
+    wall.position.y = 3;
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(r * 1.1, r * 0.9, 16), toonMat(0xffffff, { map: getCarnivalStripeTexture(a, b, 12) }));
+    roof.position.y = 6 + r * 0.45;
+    attachInkOutline(roof, 0.2);
+    const flag = new THREE.Mesh(new THREE.ConeGeometry(0.9, 2.4, 3), beatLightMat(bulbColors[placed % bulbColors.length]));
+    flag.position.y = 6 + r * 0.9 + 1.4;
+    flag.rotation.z = Math.PI / 2;
+    g.add(wall, roof, flag);
+    worldGroup.add(g);
+    placed++;
+  }
+
+  // ---- Game booths lining the midway (start straight) with bulb rows ----
+  const halfW = state.TRACK_WIDTH * 0.5;
+  for (let i = Math.floor(state.TRACK_SAMPLES * 0.015); i < state.TRACK_SAMPLES * 0.17; i += 7) {
+    const f = state.trackFrames[i];
+    [-1, 1].forEach((side) => {
+      const p = f.pos.clone().addScaledVector(f.right, side * (halfW + 12));
+      if (!isClear(p.x, p.z, halfW + 6)) return;
+      const g = new THREE.Group();
+      g.position.set(p.x, GROUND_Y, p.z);
+      g.rotation.y = Math.atan2(f.tan.x, f.tan.z);
+      const booth = new THREE.Mesh(new THREE.BoxGeometry(8, (f.pos.y - GROUND_Y) + 4, 6), toonMat([0x8a1f6e, 0x2962ff, 0x00897b][i % 3]));
+      booth.position.y = ((f.pos.y - GROUND_Y) + 4) / 2;
+      attachInkOutline(booth, 0.12);
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(9, 0.6, 7), toonMat(0xffffff, { map: getCarnivalStripeTexture('#ff1744', '#fff4d6', 8) }));
+      awning.position.y = (f.pos.y - GROUND_Y) + 4.4;
+      g.add(booth, awning);
+      for (let b = 0; b < 4; b++) {
+        const bulb = new THREE.Mesh(bulbGeo, beatLightMat(bulbColors[(b + i) % bulbColors.length]));
+        bulb.position.set(-3.3 + b * 2.2, (f.pos.y - GROUND_Y) + 5.2, 3.6 * -side);
+        g.add(bulb);
+      }
+      worldGroup.add(g);
+    });
+  }
+
+  // ---- Wooden-style roller coaster loop in the background ----
+  {
+    const spot = findSpot([[-330, 40], [-320, -260], [520, 320], [-300, 300], [560, -420]], 150);
+    if (spot) {
+      const pts = [];
+      for (let k = 0; k < 24; k++) {
+        const a = (k / 24) * Math.PI * 2;
+        const h = 22 + Math.sin(a * 2) * 16 + Math.sin(a * 3 + 1) * 8 + 16;
+        pts.push(new THREE.Vector3(spot[0] + Math.cos(a) * 110, GROUND_Y + h, spot[1] + Math.sin(a) * 60));
+      }
+      const curve = new THREE.CatmullRomCurve3(pts, true);
+      const railMat = toonMat(0xff4fa0);
+      const rail = new THREE.Mesh(new THREE.TubeGeometry(curve, 160, 0.9, 6, true), railMat);
+      attachInkOutline(rail, 0.12);
+      worldGroup.add(rail);
+      for (let k = 0; k < 48; k++) {
+        const p = curve.getPointAt(k / 48);
+        const h = p.y - GROUND_Y;
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.9, h, 0.9), steelMat);
+        post.position.set(p.x, GROUND_Y + h / 2, p.z);
+        worldGroup.add(post);
+        if (k % 3 === 0) {
+          const bulb = new THREE.Mesh(bulbGeo, beatLightMat(bulbColors[k % bulbColors.length]));
+          bulb.position.copy(p).add(new THREE.Vector3(0, 1.4, 0));
+          worldGroup.add(bulb);
+        }
+      }
+    }
+  }
+}
+
+// =========================================================================
+// MONORAIL JUNCTION: sunny retro-future city. Saucer-top towers, boomerang-roof
+// pavilions, glass domes, a rocket fountain, palms, and a background monorail loop.
+// =========================================================================
+export function buildRetroDecor(_course) {
+  const rand = makeSeededRand(1962);
+  const GROUND_Y = 10;
+  const isClear = (x, z, r) => minDistToCurrentTrack(x, z) > r;
+  const white = toonMat(0xf5f7fa);
+  const teal = toonMat(0x26c6da);
+  const tangerine = toonMat(0xff8a3d);
+  const pastels = [0x9be7c4, 0xffb4a2, 0xfff1a8, 0xa8d8ff, 0xd7b8ff].map((c) => toonMat(c));
+  const glass = new THREE.MeshBasicMaterial({ color: 0x9ff3ff, transparent: true, opacity: 0.35, depthWrite: false });
+
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), toonMat(0x9fae9a));
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = GROUND_Y;
+  worldGroup.add(ground);
+
+  // Saucer-top observation towers
+  let placed = 0;
+  let attempts = 0;
+  while (placed < 9 && attempts < 800) {
+    attempts++;
+    const x = -500 + rand() * 1100;
+    const z = -600 + rand() * 1250;
+    const discR = 13 + rand() * 9;
+    if (!isClear(x, z, discR + 18)) continue;
+    const h = 45 + rand() * 55;
+    const g = new THREE.Group();
+    g.position.set(x, GROUND_Y, z);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3.4, h, 14), white);
+    stem.position.y = h / 2;
+    attachInkOutline(stem, 0.25);
+    const under = new THREE.Mesh(new THREE.CylinderGeometry(discR, discR * 0.55, 4, 28), teal);
+    under.position.y = h;
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(discR * 0.7, discR, 2.4, 28), white);
+    top.position.y = h + 3.2;
+    attachInkOutline(top, 0.3);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(discR * 0.45, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), glass);
+    dome.position.y = h + 4.4;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(discR + 0.4, 0.5, 6, 32), tangerine);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = h + 1.6;
+    g.add(stem, under, top, dome, rim);
+    worldGroup.add(g);
+    placed++;
+  }
+
+  // Boomerang-roof pavilions
+  placed = 0;
+  attempts = 0;
+  while (placed < 22 && attempts < 1000) {
+    attempts++;
+    const x = -500 + rand() * 1100;
+    const z = -600 + rand() * 1250;
+    const w = 18 + rand() * 20;
+    const d = 12 + rand() * 10;
+    if (!isClear(x, z, Math.max(w, d) * 0.6 + 16)) continue;
+    const g = new THREE.Group();
+    g.position.set(x, GROUND_Y, z);
+    g.rotation.y = rand() * Math.PI;
+    const h = 7 + rand() * 6;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), pastels[placed % pastels.length]);
+    body.position.y = h / 2;
+    attachInkOutline(body, 0.2);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(w * 0.9, h * 0.35, d + 0.2), glass);
+    strip.position.y = h * 0.55;
+    [-1, 1].forEach((side) => {
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(w * 0.58, 0.8, d + 3), white);
+      roof.position.set(side * w * 0.26, h + 1.6, 0);
+      roof.rotation.z = side * 0.22;
+      attachInkOutline(roof, 0.12);
+      g.add(roof);
+    });
+    g.add(body, strip);
+    worldGroup.add(g);
+    placed++;
+  }
+
+  // Glass domes
+  placed = 0;
+  attempts = 0;
+  while (placed < 4 && attempts < 400) {
+    attempts++;
+    const x = -500 + rand() * 1100;
+    const z = -600 + rand() * 1250;
+    const r = 18 + rand() * 12;
+    if (!isClear(x, z, r + 14)) continue;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 2, 32), white);
+    base.position.set(x, GROUND_Y + 1, z);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), glass);
+    dome.position.set(x, GROUND_Y + 2, z);
+    const ribs = new THREE.Mesh(new THREE.SphereGeometry(r + 0.1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.35 }));
+    ribs.position.copy(dome.position);
+    worldGroup.add(base, dome, ribs);
+    placed++;
+  }
+
+  // Rocket fountain in a plaza
+  {
+    const spots = [[150, 40], [100, -100], [220, 150], [0, 120]];
+    const spot = spots.find(([x, z]) => isClear(x, z, 30));
+    if (spot) {
+      const g = new THREE.Group();
+      g.position.set(spot[0], GROUND_Y, spot[1]);
+      const pool = new THREE.Mesh(new THREE.CylinderGeometry(16, 17, 1.2, 32), toonMat(0x4dd0e1));
+      pool.position.y = 0.6;
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 4, 26, 16), white);
+      body.position.y = 15;
+      attachInkOutline(body, 0.25);
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(3.2, 9, 16), tangerine);
+      nose.position.y = 32.5;
+      g.add(pool, body, nose);
+      for (let k = 0; k < 3; k++) {
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.8, 9, 6), teal);
+        const a = (k / 3) * Math.PI * 2;
+        fin.position.set(Math.cos(a) * 4.5, 5.5, Math.sin(a) * 4.5);
+        fin.rotation.y = -a;
+        g.add(fin);
+      }
+      worldGroup.add(g);
+    }
+  }
+
+  // Retro palms
+  const trunkMat = toonMat(0xb07a4f);
+  const frondMat = toonMat(0x2fbf71);
+  placed = 0;
+  attempts = 0;
+  while (placed < 26 && attempts < 900) {
+    attempts++;
+    const x = -500 + rand() * 1100;
+    const z = -600 + rand() * 1250;
+    if (!isClear(x, z, 14)) continue;
+    const h = 12 + rand() * 8;
+    const g = new THREE.Group();
+    g.position.set(x, GROUND_Y, z);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.8, h, 7), trunkMat);
+    trunk.position.y = h / 2;
+    trunk.rotation.z = (rand() - 0.5) * 0.2;
+    g.add(trunk);
+    for (let k = 0; k < 6; k++) {
+      const frond = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.2, 7), frondMat);
+      const a = (k / 6) * Math.PI * 2;
+      frond.position.set(Math.cos(a) * 3, h - 0.6, Math.sin(a) * 3);
+      frond.rotation.y = -a + Math.PI / 2;
+      frond.rotation.x = 0.35;
+      g.add(frond);
+    }
+    worldGroup.add(g);
+    placed++;
+  }
+
+  // Background monorail loop with its own little train (animated by the monorail module)
+  {
+    const spots = [[-420, 40], [700, 100], [-380, -380], [650, -500], [-400, 600]];
+    const spot = spots.find(([x, z]) => isClear(x, z, 170));
+    if (spot) {
+      const R = 140;
+      const y = GROUND_Y + 22;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(R, 1.2, 8, 96), white);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(spot[0], y, spot[1]);
+      worldGroup.add(ring);
+      for (let k = 0; k < 18; k++) {
+        const a = (k / 18) * Math.PI * 2;
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.2, 22, 8), white);
+        post.position.set(spot[0] + Math.cos(a) * R, GROUND_Y + 11, spot[1] + Math.sin(a) * R);
+        worldGroup.add(post);
+      }
+      const pivot = new THREE.Group();
+      pivot.position.set(spot[0], y + 2.2, spot[1]);
+      for (let k = 0; k < 3; k++) {
+        const car = new THREE.Mesh(new THREE.CapsuleGeometry(2.2, 8, 6, 12), k === 0 ? tangerine : white);
+        const a = -k * 0.085;
+        car.position.set(Math.cos(a) * R, 0, Math.sin(a) * R);
+        // Capsule axis (local +y) along the ring's tangent
+        car.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-Math.sin(a), 0, Math.cos(a)));
+        attachInkOutline(car, 0.12);
+        pivot.add(car);
+      }
+      worldGroup.add(pivot);
+      state.animatedGlobes.push(pivot);
+    }
+  }
+
+  // Pastel skyline on the horizon
+  for (let k = 0; k < 30; k++) {
+    const ang = (k / 30) * Math.PI * 2 + rand() * 0.1;
+    const rad = 1100 + rand() * 150;
+    const w = 30 + rand() * 50;
+    const h = 60 + rand() * 140;
+    const b = new THREE.Mesh(new THREE.CapsuleGeometry(w * 0.5, h, 4, 10), pastels[k % pastels.length]);
+    b.position.set(150 + Math.cos(ang) * rad, GROUND_Y + h * 0.5, 80 + Math.sin(ang) * rad);
+    worldGroup.add(b);
+  }
+}
+
+// =========================================================================
+// STORM COAST: grassy headland ending in a sheer cliff, open ocean with sea stacks
+// and surf, windswept pines, a cliff-top chapel, standing stones and fence posts
+// =========================================================================
+export function buildStormDecor(course) {
+  const rand = makeSeededRand(1703);
+  const LAND_Y = 20;
+  const SEA_Y = 2;
+  const coastX = course.coastX || 500;
+  const isClear = (x, z, r) => minDistToCurrentTrack(x, z) > r;
+  const rockMat = toonMat(0x6d6a73);
+  const darkRock = toonMat(0x4a4852);
+  const grassMat = toonMat(0x4f7a4a);
+  const stoneMat = toonMat(0xb8b2a6);
+  const pineMat = toonMat(0x2d5a3d);
+  const trunkMat = toonMat(0x5a4032);
+
+  // Ocean everywhere below; land plateau only on the landward side of the coast
+  const ocean = new THREE.Mesh(new THREE.PlaneGeometry(7000, 7000), new THREE.MeshBasicMaterial({ map: getOceanTexture() }));
+  ocean.rotation.x = -Math.PI / 2;
+  ocean.position.y = SEA_Y;
+  worldGroup.add(ocean);
+  const landW = coastX + 2500;
+  const land = new THREE.Mesh(new THREE.PlaneGeometry(landW, 6000), grassMat);
+  land.rotation.x = -Math.PI / 2;
+  land.position.set(coastX - landW / 2, LAND_Y, 0);
+  worldGroup.add(land);
+
+  // Cliff face along the coast (instanced rock slabs with jagged heights)
+  const slabGeo = new THREE.BoxGeometry(1, 1, 1);
+  const slabs = [];
+  for (let z = -1400; z <= 1400; z += 14) {
+    const w = 10 + rand() * 10;
+    const h = (LAND_Y - SEA_Y) + 2 + rand() * 5;
+    slabs.push({ x: coastX + (rand() - 0.5) * 6, z, w, h, d: 14 + rand() * 4, yaw: (rand() - 0.5) * 0.4 });
+  }
+  [rockMat, darkRock].forEach((mat, mi) => {
+    const mine = slabs.filter((_, k) => k % 2 === mi);
+    const inst = new THREE.InstancedMesh(slabGeo, mat, mine.length);
+    const m4 = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    mine.forEach((sl, k) => {
+      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), sl.yaw);
+      m4.compose(new THREE.Vector3(sl.x, SEA_Y + sl.h / 2, sl.z), q, new THREE.Vector3(sl.w, sl.h, sl.d));
+      inst.setMatrixAt(k, m4);
+    });
+    inst.instanceMatrix.needsUpdate = true;
+    worldGroup.add(inst);
+  });
+
+  // Surf line at the cliff foot
+  const foamMat = new THREE.MeshBasicMaterial({ color: 0xf2fbff, transparent: true, opacity: 0.7 });
+  const foam = new THREE.Mesh(new THREE.PlaneGeometry(10, 2800), foamMat);
+  foam.rotation.x = -Math.PI / 2;
+  foam.position.set(coastX + 12, SEA_Y + 0.2, 0);
+  worldGroup.add(foam);
+
+  // Sea stacks out in the water
+  for (let k = 0; k < 9; k++) {
+    const x = coastX + 70 + rand() * 500;
+    const z = -900 + rand() * 1800;
+    const r = 8 + rand() * 14;
+    const h = 20 + rand() * 45;
+    const stack = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.7, r, h, 7), k % 2 ? rockMat : darkRock);
+    stack.position.set(x, SEA_Y + h / 2, z);
+    stack.rotation.y = rand() * Math.PI;
+    attachInkOutline(stack, 0.35);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.72, r * 0.7, 1.5, 7), grassMat);
+    top.position.set(x, SEA_Y + h + 0.6, z);
+    worldGroup.add(stack, top);
+  }
+
+  // Windswept pines on the headland (all leaning inland, away from the sea)
+  let placed = 0;
+  let attempts = 0;
+  while (placed < 55 && attempts < 1400) {
+    attempts++;
+    const x = -900 + rand() * (coastX + 850);
+    const z = -800 + rand() * 1600;
+    if (x > coastX - 12 || !isClear(x, z, 16)) continue;
+    const h = 9 + rand() * 9;
+    const g = new THREE.Group();
+    g.position.set(x, LAND_Y, z);
+    g.rotation.z = 0.18 + rand() * 0.12; // lean away from the ocean (+x)
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.6, h, 6), trunkMat);
+    trunk.position.y = h / 2;
+    g.add(trunk);
+    for (let k = 0; k < 3; k++) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(3.4 - k * 0.8, 4.5, 7), pineMat);
+      cone.position.set(-0.6 * k, h * 0.55 + k * 2.6, 0);
+      g.add(cone);
+    }
+    worldGroup.add(g);
+    placed++;
+  }
+
+  // Cliff-top chapel with a warm window glow
+  {
+    const spots = [[280, 600], [150, 640], [330, 520], [-200, 560], [100, -480]];
+    const spot = spots.find(([x, z]) => x < coastX - 20 && isClear(x, z, 26));
+    if (spot) {
+      const g = new THREE.Group();
+      g.position.set(spot[0], LAND_Y, spot[1]);
+      g.rotation.y = rand() * Math.PI;
+      const nave = new THREE.Mesh(new THREE.BoxGeometry(10, 8, 18), stoneMat);
+      nave.position.y = 4;
+      attachInkOutline(nave, 0.2);
+      const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 7.6, 6, 4, 1), darkRock);
+      roof.rotation.y = Math.PI / 4;
+      roof.scale.set(1, 1, 1.75);
+      roof.position.y = 11;
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(5, 18, 5), stoneMat);
+      tower.position.set(0, 9, -11);
+      attachInkOutline(tower, 0.2);
+      const spire = new THREE.Mesh(new THREE.ConeGeometry(3.6, 7, 4), darkRock);
+      spire.position.set(0, 21.5, -11);
+      spire.rotation.y = Math.PI / 4;
+      const glow = new THREE.Mesh(new THREE.BoxGeometry(10.2, 2.4, 1.2), new THREE.MeshBasicMaterial({ color: 0xffc46b }));
+      glow.position.set(0, 4.5, 3);
+      g.add(nave, roof, tower, spire, glow);
+      worldGroup.add(g);
+    }
+  }
+
+  // Standing stones on the moor
+  placed = 0;
+  attempts = 0;
+  while (placed < 14 && attempts < 600) {
+    attempts++;
+    const x = -800 + rand() * 700;
+    const z = -600 + rand() * 1300;
+    if (!isClear(x, z, 14)) continue;
+    const stone = new THREE.Mesh(new THREE.BoxGeometry(2.2, 6 + rand() * 5, 1.3), stoneMat);
+    stone.position.set(x, LAND_Y + 3.5, z);
+    stone.rotation.set((rand() - 0.5) * 0.15, rand() * Math.PI, (rand() - 0.5) * 0.15);
+    attachInkOutline(stone, 0.12);
+    worldGroup.add(stone);
+    placed++;
+  }
+
+  // Weathered fence posts along both road edges
+  const halfW = state.TRACK_WIDTH * 0.5;
+  const postGeo = new THREE.BoxGeometry(0.5, 2.2, 0.5);
+  const postMat = toonMat(0x7a5c45);
+  const postSpots = [];
+  for (let i = 0; i < state.TRACK_SAMPLES; i += 3) {
+    const f = state.trackFrames[i];
+    [-1, 1].forEach((side) => {
+      const p = f.pos.clone().addScaledVector(f.right, side * (halfW + 2.4));
+      postSpots.push(p);
+    });
+  }
+  const postInst = new THREE.InstancedMesh(postGeo, postMat, postSpots.length);
+  const pm = new THREE.Matrix4();
+  postSpots.forEach((p, k) => {
+    pm.makeTranslation(p.x, p.y + 1.1, p.z);
+    postInst.setMatrixAt(k, pm);
+  });
+  postInst.instanceMatrix.needsUpdate = true;
+  worldGroup.add(postInst);
+}

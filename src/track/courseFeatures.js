@@ -18,6 +18,10 @@ import {
   sampleTrack,
   makeTrackQuaternion,
 } from './trackEngine.js';
+import { buildDrawbridge } from './drawbridge.js';
+import { buildThermals } from './thermals.js';
+import { buildMonorail } from './monorail.js';
+import { buildStorm } from './storm.js';
 
 export function buildCourseFeatures(course) {
   state.courseFeatures.currents.length = 0;
@@ -980,5 +984,17 @@ course.hydroTunnels.forEach((tun) => {
       });
     });
   }
+
+  // 9. CLOCKTOWER HARBOUR TIMED DRAWBRIDGE (bollard funnel, bascule leaves, signal, clocktower)
+  buildDrawbridge(course);
+
+  // 10. UPDRAFT CANYON THERMAL VENTS + FLIGHT RINGS
+  buildThermals(course);
+
+  // 11. MONORAIL JUNCTION BEAM, STATION, BOARD AND TRAIN
+  buildMonorail(course);
+
+  // 12. STORM COAST PUDDLES, RAIN AND LIGHTNING
+  buildStorm(course);
 }
 

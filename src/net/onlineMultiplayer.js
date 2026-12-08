@@ -36,6 +36,7 @@ const _tmpQ = new THREE.Quaternion();
 const _tmpPipeQ = new THREE.Quaternion();
 const _tmpYawQ = new THREE.Quaternion();
 const _tmpRollQ = new THREE.Quaternion();
+const _AXIS_X = new THREE.Vector3(1, 0, 0);
 const _AXIS_Y = new THREE.Vector3(0, 1, 0);
 const _AXIS_Z = new THREE.Vector3(0, 0, 1);
 
@@ -158,6 +159,8 @@ export function applyRemoteRacerSnapshot(r, rawSnap, dt) {
   r.jdU = s.jdU;
   r.jdLat = s.jdLat;
   r.hopHeight = s.hopH;
+  r.airLift = s.lift;
+  r.airPitch = s.pitch;
   r.shieldTimer = s.shT;
   r.frozenTimer = s.frT;
   r.spinTimer = s.spT;
@@ -218,7 +221,7 @@ export function applyRemoteRacerSnapshot(r, rawSnap, dt) {
     // r.deckElev already includes half-pipe elevation — do not double-add hp.elev!
     r.worldPos.copy(fDir.pos)
       .addScaledVector(fDir.right, r.lat * r.dir)
-      .addScaledVector(fDir.up, r.deckElev + 0.1 + r.hopHeight);
+      .addScaledVector(fDir.up, r.deckElev + 0.1 + r.hopHeight + (r.airLift || 0));
     r.visual.root.position.copy(r.worldPos);
     makeTrackQuaternion(fDir, _tmpQ);
     if (hp.bankAngle) {
@@ -228,6 +231,11 @@ export function applyRemoteRacerSnapshot(r, rawSnap, dt) {
     _tmpYawQ.setFromAxisAngle(_AXIS_Y, -(r.relYaw + r.driftSlip * 0.42) + r.spinAngle);
     _tmpRollQ.setFromAxisAngle(_AXIS_Z, -r.steerAngle * 0.14);
     r.visual.root.quaternion.copy(_tmpQ).multiply(_tmpYawQ).multiply(_tmpRollQ);
+    if (r.airPitch) {
+      _tmpRollQ.setFromAxisAngle(_AXIS_X, -r.airPitch);
+      r.visual.root.quaternion.multiply(_tmpRollQ);
+    }
+    if (r.visual.gliderWings) r.visual.gliderWings.visible = (r.airLift || 0) > 0.5 || (r.glideTimer || 0) > 0;
   }
 }
 
@@ -689,6 +697,13 @@ export function setMultiplayerMode(mode) {
   hooks.assignRivalCarsForEvent?.();
   hooks.syncDerivedKeys?.();
   hooks.syncP2GarageTabsUI?.();
+  // Unlocks depend on mode (2P modes skip the 1P intro gate), so redraw the pickers
+  if (state.gameState === 'menu') {
+    hooks.renderGpPicker?.();
+    hooks.renderCoursePicker?.();
+    hooks.renderCarTierTabs?.();
+    hooks.renderCarPicker?.();
+  }
   hooks.updateStartButtonLabel?.();
   updateCameraAspects();
 }

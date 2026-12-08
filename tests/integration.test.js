@@ -20,17 +20,18 @@ describe('Pre-Launch Data Schema & Integrity Verification', () => {
     }
   });
 
-  it('ensures Phantom Zone boostPads do not overlap voidPits', () => {
-    const phantom = COURSES.find((c) => c.id === 'phantom');
-    expect(phantom).toBeDefined();
-    for (const pad of phantom.boostPads) {
-      for (const pit of phantom.voidPits) {
+  it('ensures boostPads never overlap voidPits on any course that has pits', () => {
+    // (Phantom Nexus, the original pit course, is retired to archive/retired-tracks.js)
+    for (const course of COURSES.filter((c) => c.voidPits && c.voidPits.length)) {
+    for (const pad of course.boostPads) {
+      for (const pit of course.voidPits) {
         let du = Math.abs(pad.u - pit.u);
         if (du > 0.5) du = 1 - du;
         const overlapU = du < pit.halfU;
         const overlapLat = Math.abs(pad.lat - pit.lat) < pit.halfW + 1.5;
         expect(overlapU && overlapLat).toBe(false);
       }
+    }
     }
   });
 

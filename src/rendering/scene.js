@@ -40,6 +40,12 @@ scene.fog = new THREE.FogExp2(PALETTE.midnight, 0.00145);
 
 export const camera = new THREE.PerspectiveCamera(66, initW / initH, 0.5, 1600);
 export const cameraP2 = new THREE.PerspectiveCamera(66, (initW * 0.5) / initH, 0.5, 1600);
+// Per-player render layers: layer 1 is drawn only by P1's camera, layer 2 only by P2's (split-screen).
+// Everything else stays on layer 0, which both cameras draw.
+export const P1_ONLY_LAYER = 1;
+export const P2_ONLY_LAYER = 2;
+camera.layers.enable(P1_ONLY_LAYER);
+cameraP2.layers.enable(P2_ONLY_LAYER);
 
 /**
  * Custom render pass supporting BOTH 1P single-viewport and 2P split-screen

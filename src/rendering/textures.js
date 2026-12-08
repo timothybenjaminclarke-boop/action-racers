@@ -1366,6 +1366,35 @@ const THEME_FACTORIES = {
     sky: createThemedSkyTexture([[0,'#030612'],[0.35,'#0b193d'],[0.68,'#1565c0'],[1,'#00e5ff']], 'rgba(0,229,255,0.09)', { x: 520, y: 240, r: 280, color: 'rgba(0,229,255,0.55)', core: '#e1f5fe', coreR: 72 }),
     road: createThemedRoadTexture('#141e36', 'rgba(0,229,255,0.09)', '#00e5ff', '#ffea00', '#fff4d6', 84),
   }),
+  storm: () => ({
+    sky: createStormSkyTexture('clear'),
+    // Coastal tarmac: weathered grey with white and amber lines
+    road: createThemedRoadTexture('#2b3038', 'rgba(255,255,255,0.05)', '#fff4d6', '#ffb300', '#fff4d6', 78),
+  }),
+  retro: () => ({
+    // Sunny retro-future afternoon: clear blue fading to a warm peach horizon, bright white sun
+    sky: createThemedSkyTexture([[0,'#2f9fd8'],[0.4,'#6cc6ec'],[0.72,'#b9e6f5'],[0.9,'#ffe3c9'],[1,'#ffd1a8']], 'rgba(255,255,255,0.10)', { x: 820, y: 210, r: 240, color: 'rgba(255,250,220,0.7)', core: '#ffffff', coreR: 46 }, 'rgba(255,255,255,0)'),
+    // Clean space-age roadway: slate with teal and tangerine lines
+    road: createThemedRoadTexture('#3b4152', 'rgba(255,255,255,0.05)', '#26c6da', '#ff8a3d', '#fff4d6', 80),
+  }),
+  carnival: () => ({
+    // Fairground night: deep navy into violet with a magenta glow low on the horizon from the lights
+    sky: createThemedSkyTexture([[0,'#05061a'],[0.35,'#14104a'],[0.65,'#3a1460'],[0.86,'#8a1f6e'],[1,'#ff4fa0']], 'rgba(255,79,160,0.07)', { x: 512, y: 360, r: 280, color: 'rgba(255,79,160,0.35)', core: 'rgba(0,0,0,0)', coreR: 0 }, '#fff4d6'),
+    // Painted boardwalk: warm planks with candy-pink and gold edge lines
+    road: createThemedRoadTexture('#2c1f2a', 'rgba(255,214,79,0.07)', '#ff4fa0', '#ffd54f', '#fff4d6', 76),
+  }),
+  canyon: () => ({
+    // Desert sunset: deep plum overhead into burnt orange, a big low sun over the rim
+    sky: createThemedSkyTexture([[0,'#1d0f2e'],[0.3,'#4a1d3d'],[0.58,'#a8402f'],[0.8,'#f08a3c'],[1,'#ffd27a']], 'rgba(255,170,90,0.07)', { x: 700, y: 290, r: 300, color: 'rgba(255,150,60,0.6)', core: '#ffe3a1', coreR: 66 }, '#ffe9c4'),
+    // Sun-baked road with sandstone-red edges
+    road: createThemedRoadTexture('#3a2a26', 'rgba(255,190,120,0.08)', '#e0592a', '#ffd27a', '#fff0d6', 78),
+  }),
+  harbour: () => ({
+    // Dusk over the water: indigo overhead fading through violet into a warm amber horizon, low sun
+    sky: createThemedSkyTexture([[0,'#0b0b2a'],[0.32,'#2a1b4f'],[0.6,'#7a2e5c'],[0.82,'#e8664a'],[1,'#ffc46b']], 'rgba(255,196,107,0.07)', { x: 300, y: 300, r: 260, color: 'rgba(255,140,60,0.55)', core: '#ffd28a', coreR: 58 }, '#ffe9c4'),
+    // Warm cobbled quay asphalt with brass edge lines
+    road: createThemedRoadTexture('#2a2530', 'rgba(255,196,107,0.07)', '#ffb300', '#00e5ff', '#ffe0a3', 78),
+  }),
   blackhole: () => ({
     sky: createThemedSkyTexture([[0,'#020107'],[0.38,'#120424'],[0.72,'#3c0b3a'],[1,'#ff6d00']], 'rgba(255,171,0,0.10)', { x: 512, y: 190, r: 240, color: 'rgba(255,145,0,0.62)', core: '#050208', coreR: 54 }),
     road: createThemedRoadTexture('#0d0618', 'rgba(255,171,0,0.11)', '#ffab00', '#d500f9', '#ffe57f', 82),
@@ -1480,4 +1509,284 @@ export function getFlowingWaterTexture(dir) {
     waterTextureCache.set(key, markShared(createFlowingWaterTexture(key)));
   }
   return waterTextureCache.get(key);
+}
+
+// Clocktower Harbour drawbridge clock face: arcs show the bridge cycle (green = bridge open,
+// amber = warning, red = closed). A separate hand mesh sweeps once per cycle.
+export function createDrawbridgeClockTexture(timing) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d');
+  const cx = 256;
+  const cy = 256;
+  ctx.fillStyle = '#05070f';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 252, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#fff4d6';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 236, 0, Math.PI * 2);
+  ctx.fill();
+
+  const toAng = (t) => -Math.PI / 2 + (t / timing.period) * Math.PI * 2;
+  const closedEnd = timing.armUpAt + timing.armMoveDur;
+  const arcs = [
+    [closedEnd, timing.period + timing.warnAt, '#00c853'],
+    [timing.warnAt, timing.armDownAt, '#ffb300'],
+    [timing.armDownAt, closedEnd, '#ff1744'],
+  ];
+  ctx.lineWidth = 46;
+  for (const [a0, a1, col] of arcs) {
+    ctx.strokeStyle = col;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 196, toAng(a0), toAng(a1));
+    ctx.stroke();
+  }
+
+  // Hour ticks
+  ctx.strokeStyle = '#05070f';
+  ctx.lineWidth = 8;
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * 140, cy + Math.sin(a) * 140);
+    ctx.lineTo(cx + Math.cos(a) * 168, cy + Math.sin(a) * 168);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = '#05070f';
+  ctx.font = 'bold 44px Bangers, Impact, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('BRIDGE', cx, cy - 62);
+  ctx.font = 'bold 30px Bangers, Impact, sans-serif';
+  ctx.fillText('GREEN = OPEN', cx, cy + 70);
+
+  addNewsprintGrain(ctx, 512, 512, 0.03);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Gently rippling harbour water (tiled), shared across loads
+let _harbourWaterTex = null;
+export function getHarbourWaterTexture() {
+  if (_harbourWaterTex) return _harbourWaterTex;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0, '#0b3442');
+  g.addColorStop(1, '#082a38');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+  // Short warm/cool reflection dashes like lamplight on water
+  for (let i = 0; i < 90; i++) {
+    const x = (i * 73.7) % 256;
+    const y = (i * 41.3) % 256;
+    const w = 10 + (i % 5) * 6;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(255,196,107,0.35)' : 'rgba(120,220,255,0.18)';
+    ctx.fillRect(x, y, w, 2);
+  }
+  _harbourWaterTex = new THREE.CanvasTexture(c);
+  _harbourWaterTex.wrapS = THREE.RepeatWrapping;
+  _harbourWaterTex.wrapT = THREE.RepeatWrapping;
+  _harbourWaterTex.repeat.set(40, 40);
+  _harbourWaterTex.colorSpace = THREE.SRGBColorSpace;
+  return markShared(_harbourWaterTex);
+}
+
+// Updraft column texture: soft vertical wind streaks that scroll upward (shared across loads)
+let _thermalStreakTex = null;
+export function getThermalStreakTexture() {
+  if (_thermalStreakTex) return _thermalStreakTex;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 128, 256);
+  for (let i = 0; i < 26; i++) {
+    const x = (i * 37.3) % 128;
+    const y = (i * 71.7) % 256;
+    const len = 30 + (i % 4) * 18;
+    const g = ctx.createLinearGradient(0, y, 0, y + len);
+    g.addColorStop(0, 'rgba(255,236,200,0)');
+    g.addColorStop(0.5, i % 3 === 0 ? 'rgba(255,214,140,0.85)' : 'rgba(255,248,230,0.6)');
+    g.addColorStop(1, 'rgba(255,236,200,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, 3 + (i % 2) * 2, len);
+  }
+  _thermalStreakTex = new THREE.CanvasTexture(c);
+  _thermalStreakTex.wrapS = THREE.RepeatWrapping;
+  _thermalStreakTex.wrapT = THREE.RepeatWrapping;
+  _thermalStreakTex.repeat.set(3, 1);
+  _thermalStreakTex.colorSpace = THREE.SRGBColorSpace;
+  return markShared(_thermalStreakTex);
+}
+
+// Layered sandstone strata for Updraft Canyon rock (horizontal bands, weathered streaks)
+let _strataTex = null;
+export function getCanyonStrataTexture() {
+  if (_strataTex) return _strataTex;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  const bands = ['#b44a2a', '#d06a37', '#e39a5c', '#9a3c24', '#c95d31', '#e8b07a', '#a8452a', '#d47a40'];
+  let y = 0;
+  let k = 0;
+  while (y < 256) {
+    const h = 10 + ((k * 37) % 26);
+    ctx.fillStyle = bands[k % bands.length];
+    ctx.fillRect(0, y, 128, h);
+    ctx.fillStyle = 'rgba(40,12,8,0.35)';
+    ctx.fillRect(0, y + h - 2, 128, 2);
+    y += h;
+    k++;
+  }
+  // Vertical weathering streaks
+  for (let i = 0; i < 18; i++) {
+    const x = (i * 29.7) % 128;
+    ctx.fillStyle = i % 2 ? 'rgba(60,20,10,0.12)' : 'rgba(255,220,170,0.10)';
+    ctx.fillRect(x, 0, 2 + (i % 3), 256);
+  }
+  addNewsprintGrain(ctx, 128, 256, 0.05);
+  _strataTex = new THREE.CanvasTexture(c);
+  _strataTex.wrapS = THREE.RepeatWrapping;
+  _strataTex.wrapT = THREE.RepeatWrapping;
+  _strataTex.colorSpace = THREE.SRGBColorSpace;
+  return markShared(_strataTex);
+}
+
+// Candy stripes for carnival tents and the carousel canopy (cached per colour pair)
+const _stripeCache = new Map();
+export function getCarnivalStripeTexture(colA = '#ff1744', colB = '#fff4d6', stripes = 12) {
+  const key = `${colA}|${colB}|${stripes}`;
+  if (_stripeCache.has(key)) return _stripeCache.get(key);
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  const w = 256 / stripes;
+  for (let k = 0; k < stripes; k++) {
+    ctx.fillStyle = k % 2 === 0 ? colA : colB;
+    ctx.fillRect(k * w, 0, w + 1, 64);
+  }
+  addNewsprintGrain(ctx, 256, 64, 0.04);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  markShared(tex);
+  _stripeCache.set(key, tex);
+  return tex;
+}
+
+// Storm Coast skies, one per weather (lap 1 clear evening, lap 2 storm, lap 3 dawn)
+export function createStormSkyTexture(kind) {
+  if (kind === 'storm') {
+    return createThemedSkyTexture([[0,'#0b0f17'],[0.35,'#1b2430'],[0.65,'#2e3a48'],[1,'#4a5866']], 'rgba(160,190,220,0.06)', null, 'rgba(0,0,0,0)');
+  }
+  if (kind === 'dawn') {
+    return createThemedSkyTexture([[0,'#2b2f6b'],[0.35,'#7b5ea7'],[0.62,'#e98aa4'],[0.84,'#ffc9a3'],[1,'#fff1c9']], 'rgba(255,220,200,0.07)', { x: 260, y: 330, r: 260, color: 'rgba(255,200,170,0.6)', core: '#fff6dc', coreR: 50 }, 'rgba(255,255,255,0.35)');
+  }
+  return createThemedSkyTexture([[0,'#2a3b6b'],[0.35,'#5c6fa0'],[0.62,'#d98b5f'],[0.84,'#f6b25c'],[1,'#ffd98a']], 'rgba(255,214,140,0.07)', { x: 760, y: 300, r: 270, color: 'rgba(255,170,80,0.6)', core: '#ffe3a1', coreR: 60 }, 'rgba(255,255,255,0)');
+}
+
+const _stormSkies = {};
+export function getStormSky(kind) {
+  if (!_stormSkies[kind]) _stormSkies[kind] = markShared(createStormSkyTexture(kind));
+  return _stormSkies[kind];
+}
+
+// Puddle decals: kind 'storm' = dark reflective water with a bright outline, 'dawn' = golden boost strip
+const _puddleTex = {};
+export function getPuddleTexture(kind) {
+  if (_puddleTex[kind]) return _puddleTex[kind];
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 256, 256);
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(128, 128, 120, 120, 0, 0, Math.PI * 2);
+  ctx.clip();
+  if (kind === 'dawn') {
+    const g = ctx.createRadialGradient(128, 128, 10, 128, 128, 128);
+    g.addColorStop(0, '#fff3b0');
+    g.addColorStop(0.7, '#ffc84a');
+    g.addColorStop(1, '#ff8f2a');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = 'rgba(5,7,15,0.55)';
+    for (let k = 0; k < 3; k++) {
+      const y = 70 + k * 50;
+      ctx.beginPath();
+      ctx.moveTo(78, y + 28);
+      ctx.lineTo(128, y);
+      ctx.lineTo(178, y + 28);
+      ctx.lineTo(178, y + 44);
+      ctx.lineTo(128, y + 16);
+      ctx.lineTo(78, y + 44);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else {
+    const g = ctx.createRadialGradient(110, 100, 8, 128, 128, 128);
+    g.addColorStop(0, '#5d7f9e');
+    g.addColorStop(0.55, '#24384d');
+    g.addColorStop(1, '#14202e');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.strokeStyle = 'rgba(200,230,255,0.35)';
+    ctx.lineWidth = 3;
+    for (let k = 0; k < 4; k++) {
+      ctx.beginPath();
+      ctx.ellipse(118 + k * 6, 128 - k * 4, 26 + k * 22, 18 + k * 16, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillRect(70, 84, 60, 4);
+    ctx.fillRect(140, 150, 40, 3);
+  }
+  ctx.restore();
+  // Bright outline so the hazard reads clearly at speed
+  ctx.strokeStyle = kind === 'dawn' ? '#fff4d6' : '#cfeaff';
+  ctx.lineWidth = 9;
+  ctx.beginPath();
+  ctx.ellipse(128, 128, 118, 118, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  _puddleTex[kind] = markShared(tex);
+  return _puddleTex[kind];
+}
+
+// Open-ocean water with whitecaps (tiled, shared)
+let _oceanTex = null;
+export function getOceanTexture() {
+  if (_oceanTex) return _oceanTex;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0, '#11455e');
+  g.addColorStop(1, '#0d3a52');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 70; i++) {
+    const x = (i * 61.3) % 256;
+    const y = (i * 29.7) % 256;
+    ctx.fillStyle = i % 4 === 0 ? 'rgba(255,255,255,0.55)' : 'rgba(150,210,235,0.25)';
+    ctx.fillRect(x, y, 8 + (i % 5) * 5, 2);
+  }
+  _oceanTex = new THREE.CanvasTexture(c);
+  _oceanTex.wrapS = THREE.RepeatWrapping;
+  _oceanTex.wrapT = THREE.RepeatWrapping;
+  _oceanTex.repeat.set(36, 36);
+  _oceanTex.colorSpace = THREE.SRGBColorSpace;
+  return markShared(_oceanTex);
 }

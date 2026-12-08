@@ -3,12 +3,14 @@ import { PALETTE } from '../config/constants.js';
 import { POWERUPS } from '../data/powerups.js';
 import {
   state,
+  isIntroMode,
   isOnline2P,
   getLocalPrimaryRacer,
   isLocalHumanRacer,
   isAnyHumanRacer,
   addCameraShake,
 } from '../state/gameState.js';
+import { notifyIntroPowerupUsed } from './introTutorial.js';
 import {
   scene,
   worldGroup,
@@ -142,6 +144,13 @@ export function buildItemBoxes(course) {
 
 // True Mario Kart Rank-Based Potency: Better position = weaker/defensive items; behind = stronger comeback powers!
 export function pickWeightedPowerup(racer) {
+  if (isIntroMode()) {
+    // Solo-friendly celebratory powerups so firing [E] on the Intro Track feels awesome!
+    const introPool = ['SOLAR_SURGE', 'SONIC_BOOM'];
+    const chosenId = introPool[Math.floor(Math.random() * introPool.length)];
+    const base = POWERUPS.find((p) => p.id === chosenId) || POWERUPS[0];
+    return { ...base, grantedRank: 2 };
+  }
   const sorted = _getSortedRacers();
   const rank = sorted.findIndex((x) => x.id === racer.id) + 1;
   let pool;
@@ -584,7 +593,10 @@ export function activatePowerup(r, fromRemote = false) {
     }
   }
 
-  if (isLocalHumanRacer(r)) updatePowerupHUD();
+  if (isLocalHumanRacer(r)) {
+    if (isIntroMode()) notifyIntroPowerupUsed(state.intro);
+    updatePowerupHUD();
+  }
 }
 
 // Brief 0.35s Laser Blink Micro-Stun (mild brief jolt — never a harsh spinout!)
@@ -743,6 +755,7 @@ export function updatePowerupWorld(dt, time) {
     // Check pickup by any racer (supports both main road AND Wormhole skinny side-road gift boxes!)
     for (const r of state.racers) {
       if (r.itemCooldown > 0 || r.recoveryState !== 'none' || r.activeJumpDeckIdx >= 0) continue;
+      if ((r.airLift || 0) > 1.5) continue; // flying over the cubes on an updraft
       const dims = r.collisionDims || { halfW: 1.72, halfLen: 3.25 };
       let hitBox = false;
       if (box.shortcutIdx >= 0) {
@@ -758,7 +771,7 @@ export function updatePowerupWorld(dt, time) {
         if (didSweepNearU(r.prevU, r.u, box.u, halfSpanU) && Math.abs(r.lat - box.lat) < dims.halfW + 1.25) hitBox = true;
       }
       if (hitBox) {
-        box.respawnTimer = 5.5;
+        box.respawnTimer = isIntroMode() ? 2.5 : 5.5;
         box.pivot.visible = false;
         r.itemCooldown = 0.6;
 
@@ -780,7 +793,7 @@ export function updatePowerupWorld(dt, time) {
 
         if (!r.heldPowerup && r.rouletteTimer <= 0) {
           if (isLocalHumanRacer(r)) {
-            r.rouletteTimer = 1.15;
+            r.rouletteTimer = isIntroMode() ? 0.65 : 1.15;
             r.rouletteTick = 0;
             spawnComicBubble('POWER UP!', r.worldPos, 'action', 1.0);
             sound.playItemTick();
@@ -978,10 +991,13 @@ export function updatePowerupWorld(dt, time) {
           }
         }
         const bt = (t - 0.68) / 0.32;
-        const bs = 1 + bt * 3.8;
+        // When the meteor lands on a local player, the chase camera sits right behind the blast:
+        // keep that explosion small and brief so it no longer fills the whole screen.
+        const onLocalPlayer = isLocalHumanRacer(fx.target);
+        const bs = 1 + bt * (onLocalPlayer ? 1.3 : 3.8);
         fx.mesh.position.copy(landPos);
         fx.mesh.scale.set(bs, bs, bs);
-        fx.mesh.visible = bt < 0.88;
+        fx.mesh.visible = bt < (onLocalPlayer ? 0.45 : 0.88);
         if (fx.extraMesh) fx.extraMesh.visible = false;
       }
     }

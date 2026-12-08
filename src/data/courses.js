@@ -145,82 +145,68 @@ export const COURSES = [
     itemRows: [0.09, 0.24, 0.39, 0.53, 0.64, 0.77, 0.91]
   },
   {
-    id: 'phantom',
+    // MONORAIL JUNCTION (replaced Phantom Nexus; original archived in archive/retired-tracks.js)
+    // A sunny retro-future city. Signature: catch the train. A monorail leaves the station on a
+    // schedule and runs on an elevated beam above the left lanes of the start straight, faster
+    // than you. When it passes, tuck in under or behind it: its slipstream tows you along like a
+    // boost pad and refills nitro. The train is always overhead, so there is nothing to hit.
+    id: 'monorail',
     issueNum: 3,
-    coverTitle: 'PHANTOM NEXUS',
-    coverSub: 'VOID PITS & RIFT FLIP',
-    bannerTitle: 'PHANTOM ZONE NEXUS GP',
-    mapTitle: 'PHANTOM NEXUS',
-    theme: 'phantom',
-    mechanicLabel: '◈ VOID PITS',
-    mechanicHint: 'DODGE PITS • LAP 2 REVERSES',
+    coverTitle: 'MONORAIL JUNCTION',
+    coverSub: 'CATCH THE TRAIN',
+    bannerTitle: 'MONORAIL JUNCTION GP',
+    mapTitle: 'MONORAIL',
+    theme: 'retro',
+    mechanicLabel: '🚝 MONORAIL',
+    mechanicHint: 'RIDE THE TRAIN\'S SLIPSTREAM',
     width: 28,
-    samples: 620,
-    fogColor: 0x0b041c,
-    fogDensity: 0.00095,
-    abyssColor: 0x090218,
-    hasRiftFlip: true, // Lap 2 reverses the ENTIRE track direction through the Dimensional Rift!
-    // Sleek open Dimensional Void Pits framed by crystalline energy curbs (always plenty of lane room beside them!)
-    voidPits: [
-      { u: 0.11, lat: -5.8, halfU: 0.0075, halfW: 4.2 },
-      { u: 0.33, lat:  5.8, halfU: 0.0075, halfW: 4.2 },
-      { u: 0.63, lat: -5.6, halfU: 0.0075, halfW: 4.2 },
-      { u: 0.71, lat:  5.6, halfU: 0.0075, halfW: 4.2 },
-      { u: 0.91, lat:  0.0, halfU: 0.0070, halfW: 4.4 }
-    ],
-    // Portal-Linked Skinny Shortcut Track: Drive into either glowing Portal Gate to warp cleanly onto/off the shortcut!
-    shortcut: {
-      entryU: 0.456,
-      exitU: 0.582,
-      portalLat: 7.5,
-      offset: 34
+    samples: 560,
+    fogColor: 0x8fcbe6,
+    fogDensity: 0.00028,
+    // Daylight: gentler glow and exposure than the neon night tracks (defaults 0.42 / 0.74 / 1.08)
+    look: { bloomStrength: 0.16, bloomThreshold: 0.93, exposure: 0.96 },
+    abyssColor: 0xcfd8dc,
+    splits: [],
+    openDropZones: [],
+    // Train timetable on the shared race clock: departs every `period` s from the station at
+    // startU, runs at `speed` m/s to the tunnel at endU. Beam sits above lat `beamLat`.
+    monorail: {
+      startU: 0.012,
+      endU: 0.165,
+      beamLat: -8.5,
+      height: 11,          // beam bottom ~8.5 m, portals ~9.5 m: clear of the ~6-7 m chase camera
+      laneHalfW: 5,
+      speed: 84,
+      trainLen: 58,
+      wakeLen: 55,
+      period: 15,
+      firstDeparture: 4.5,
     },
-    // Two dramatic multi-elevation cosmic splits!
-    splits: [
-      { start: 0.17, end: 0.28, maxGap: 5.8, extraOut: 12.2, leftElev: 4.2, rightElev: -3.2 },
-      { start: 0.76, end: 0.87, maxGap: 5.6, extraOut: 12.0, leftElev: -2.8, rightElev: 3.8 }
-    ],
-    openDropZones: [
-      { start: 0.16, end: 0.29 }, // Split 1 open void
-      { start: 0.44, end: 0.60 }, // Hairpin open edge for flush side-mounted shortcut!
-      { start: 0.75, end: 0.88 }  // Split 2 high void rails
-    ],
-    // 3-Tier Stacked 3D Overpass Figure-8 Circuit (29m, 35m, 49m vertical clearances!)
     controlPoints: [
-      new THREE.Vector3(0,    22,  150),  // 0: Dimensional Rift Start Gate (mid-tier y=22)
-      new THREE.Vector3(0,    22,  -70),  // 1: Rift Straight North
-      new THREE.Vector3(55,   26, -230),  // 2: Sweeping Cosmic Curve Entry
-      new THREE.Vector3(200,  36, -340),  // 3: Climbing toward Split 1
-      new THREE.Vector3(375,  50, -305),  // 4: SPLIT 1 (Twin Multi-Height Bridges!)
-      new THREE.Vector3(470,  58, -160),  // 5: High Overpass Approach
-      new THREE.Vector3(365,  58,  -20),  // 6: OVERPASS #2 UPPER DECK (y=58 above y=8!)
-      new THREE.Vector3(195,  56,   40),  // 7: Flying high over central Nexus!
-      new THREE.Vector3(45,   56,  135),  // 8: OVERPASS #1 SKYBRIDGE above Start Straight!
-      new THREE.Vector3(-135, 36,  165),  // 9: SHORTCUT ENTRY (u~0.47)!
-      new THREE.Vector3(-275, 16,   65),  // 10: Wide outer cliff hairpin around chasm!
-      new THREE.Vector3(-225, -4,  -95),  // 11: SHORTCUT EXIT (u~0.57) plunging into Trench!
-      new THREE.Vector3(-95, -14, -155),  // 12: PHANTOM TRENCH UNDERPASS (y=-14 under y=23!)
-      new THREE.Vector3(125, -10,  -95),  // 13: Rising beneath Overpass #2!
-      new THREE.Vector3(310,  12,   40),  // 14: Passing cleanly UNDER Overpass #2!
-      new THREE.Vector3(415,  24,  210),  // 15: SPLIT 2 (Twin Void Rails!)
-      new THREE.Vector3(295,  38,  375),  // 16: High Phantom Rim Sweeper
-      new THREE.Vector3(105,  34,  380),  // 17: Sweeping Descent
-      new THREE.Vector3(-25,  24,  275)   // 18: Final Chicane into Dimensional Rift Gate!
+      new THREE.Vector3(-110, 16, 260),   // 0: Station platform / start straight
+      new THREE.Vector3(-90, 16, -60),
+      new THREE.Vector3(-20, 18, -260),   // 2: Rocket-fountain sweep
+      new THREE.Vector3(140, 20, -350),
+      new THREE.Vector3(330, 22, -300),   // 4: Saucer-tower bend
+      new THREE.Vector3(410, 20, -150),
+      new THREE.Vector3(410, 20, -20),    // 6: Boulevard
+      new THREE.Vector3(410, 20, 110),
+      new THREE.Vector3(410, 20, 240),
+      new THREE.Vector3(360, 22, 400),    // 9: Skyway curve
+      new THREE.Vector3(220, 24, 480),
+      new THREE.Vector3(60, 20, 470),     // 11: Dome plaza
+      new THREE.Vector3(-60, 18, 440),
+      new THREE.Vector3(-120, 17, 370)
     ],
     boostPads: [
-      { u: 0.04,  lat: 0 },
-      { u: 0.13,  lat: 4.0 },
-      { u: 0.215, lat: -13.5 }, // Split 1 upper deck boost!
-      { u: 0.240, lat: 13.5 },  // Split 1 lower deck boost!
-      { u: 0.34,  lat: 0 },     // High Overpass boost!
-      { u: 0.42,  lat: 5.5 },   // Leading cleanly toward Right-Side Shortcut!
-      { u: 0.655, lat: 0 },     // Phantom Trench Underpass boost!
-      { u: 0.72,  lat: 4.5 },
-      { u: 0.81,  lat: -13.5 }, // Split 2 left boost!
-      { u: 0.83,  lat: 13.5 },  // Split 2 right boost!
-      { u: 0.94,  lat: 0 }
+      { u: 0.230, lat: 0 },
+      { u: 0.360, lat: 4 },
+      { u: 0.555, lat: 0 },
+      { u: 0.590, lat: -4 },
+      { u: 0.760, lat: 3 },
+      { u: 0.880, lat: 0 }
     ],
-    itemRows: [0.08, 0.22, 0.36, 0.50, 0.65, 0.80, 0.92]
+    itemRows: [0.19, 0.31, 0.47, 0.66, 0.82, 0.95]
   },
   {
     id: 'skyscraper',
@@ -459,141 +445,113 @@ export const COURSES = [
     itemRows: [0.06, 0.34, 0.50, 0.66, 0.82, 0.94]
   },
   {
-    id: 'atlantis',
+    // MIDNIGHT CARNIVAL (replaced Atlantis Hydro-Tube; original archived in archive/retired-tracks.js)
+    // A fairground at night. Signature: everything pulses to the beat. Boost pads show a shrinking
+    // ring that lands exactly on the beat; hit a pad on the beat for a bigger boost and chain
+    // on-beat pads down the midway for combos. Off-beat pads still give a normal boost.
+    id: 'carnival',
     issueNum: 7,
-    coverTitle: 'ATLANTIS HYDRO-TUBE',
-    coverSub: 'RIPTIDE CURRENTS',
-    bannerTitle: 'ATLANTIS HYDRO-TUBE GP',
-    mapTitle: 'ATLANTIS',
-    theme: 'atlantis',
-    mechanicLabel: '🌊 RIPTIDE',
-    mechanicHint: 'SURF THE WATER CURRENTS',
+    coverTitle: 'MIDNIGHT CARNIVAL',
+    coverSub: 'BEAT-SYNC BOOSTS',
+    bannerTitle: 'MIDNIGHT CARNIVAL GP',
+    mapTitle: 'CARNIVAL',
+    theme: 'carnival',
+    mechanicLabel: '🎡 ON THE BEAT',
+    mechanicHint: 'HIT PADS ON THE BEAT • CHAIN COMBOS',
     width: 28,
-    samples: 600,
-    fogColor: 0x03223b,
-    fogDensity: 0.00095,
-    abyssColor: 0x021426,
-    hydroTunnels: [
-      { start: 0.10, end: 0.34, riptideDir: 1, strength: 3.6 },
-      { start: 0.58, end: 0.78, riptideDir: -1, strength: 3.8 }
-    ],
-    waterCurrents: [
-      { u: 0.14, lat: 0 },
-      { u: 0.21, lat: -5.5 },
-      { u: 0.28, lat: 5.5 },
-      { u: 0.62, lat: -4.5 },
-      { u: 0.69, lat: 4.5 },
-      { u: 0.74, lat: 0 }
-    ],
-    splits: [
-      { start: 0.41, end: 0.53, maxGap: 5.4, extraOut: 11.5, leftElev: 2.5, rightElev: -2.0 }
-    ],
-    openDropZones: [
-      { start: 0.40, end: 0.54 }
-    ],
+    samples: 560,
+    fogColor: 0x140a2a,
+    fogDensity: 0.0008,
+    abyssColor: 0x0b0718,
+    splits: [],
+    openDropZones: [],
+    // Beat grid from the shared race clock (130 BPM). The carnival music is scheduled on this clock.
+    beat: { bpm: 130, windowSec: 0.1, comboGapSec: 1.6 },
+    infieldCenter: [173, 89],
     controlPoints: [
-      new THREE.Vector3(0, 20, 120),
-      new THREE.Vector3(0, 20, -70),
-      new THREE.Vector3(45, 10, -240),
-      new THREE.Vector3(160, -8, -360),
-      new THREE.Vector3(330, -16, -365),
-      new THREE.Vector3(470, -14, -245),
-      new THREE.Vector3(495, -8, -70),
-      new THREE.Vector3(355, -4, 20),
-      new THREE.Vector3(455, 6, 175),
-      new THREE.Vector3(395, 18, 325),
-      new THREE.Vector3(240, 24, 405),
-      new THREE.Vector3(65, 14, 420),
-      new THREE.Vector3(-115, 0, 385),
-      new THREE.Vector3(-245, -10, 285),
-      new THREE.Vector3(-265, -4, 145),
-      new THREE.Vector3(-170, 10, 105),
-      new THREE.Vector3(-150, 18, 235),
-      new THREE.Vector3(-65, 20, 275),
-      new THREE.Vector3(-8, 20, 225)
+      new THREE.Vector3(0, 16, 253),      // 0: The Midway (start straight)
+      new THREE.Vector3(0, 16, -69),
+      new THREE.Vector3(46, 17, -253),    // 2: Ticket-booth sweep
+      new THREE.Vector3(196, 18, -345),
+      new THREE.Vector3(368, 18, -299),   // 4: Big-top bend
+      new THREE.Vector3(449, 17, -138),
+      new THREE.Vector3(403, 16, 23),     // 6: Carousel chicane
+      new THREE.Vector3(276, 16, 92),
+      new THREE.Vector3(230, 17, 230),
+      new THREE.Vector3(299, 18, 380),    // 9: Coaster curve
+      new THREE.Vector3(196, 19, 506),
+      new THREE.Vector3(23, 18, 518),     // 11: Hall of mirrors hairpin
+      new THREE.Vector3(-69, 17, 414)
     ],
     boostPads: [
-      { u: 0.05, lat: 0 },
-      { u: 0.37, lat: 0 },
-      { u: 0.46, lat: -13.2 },
-      { u: 0.48, lat: 13.2 },
-      { u: 0.84, lat: 0 },
-      { u: 0.94, lat: 0 }
+      // Midway rhythm chain A (one beat apart at boosted speed)
+      { u: 0.050, lat: 0 },
+      { u: 0.0645, lat: 0 },
+      { u: 0.079, lat: 0 },
+      // Midway rhythm chain B, on the other lane
+      { u: 0.115, lat: -6 },
+      { u: 0.1295, lat: -6 },
+      { u: 0.144, lat: -6 },
+      { u: 0.330, lat: 3 },
+      { u: 0.470, lat: -3 },
+      { u: 0.800, lat: 0 },
+      { u: 0.860, lat: 4 }
     ],
-    itemRows: [0.08, 0.25, 0.47, 0.65, 0.81, 0.92]
+    itemRows: [0.03, 0.21, 0.39, 0.58, 0.72, 0.93]
   },
   {
-    id: 'themyscira',
+    // UPDRAFT CANYON (replaced Themyscira Sky-Arena; original archived in archive/retired-tracks.js)
+    // Sunset red-rock canyon. Signature: thermal updraft columns. Drive into a column and your car
+    // rides a smooth arc up into the air (tethered to the road, so you can never fly off it) and
+    // back down; steer through the floating gold rings on the way for nitro.
+    id: 'canyon',
     issueNum: 8,
-    coverTitle: 'THEMYSCIRA SKY-ARENA',
-    coverSub: 'UPPER SHORTCUTS',
-    bannerTitle: 'THEMYSCIRA SKY-ARENA GP',
-    mapTitle: 'THEMYSCIRA',
-    theme: 'themyscira',
-    mechanicLabel: '🏛 UPPER RAMPS',
-    mechanicHint: 'TAKE GOLD RAMPS TO CUT AHEAD',
+    coverTitle: 'UPDRAFT CANYON',
+    coverSub: 'THERMAL GLIDES',
+    bannerTitle: 'UPDRAFT CANYON GP',
+    mapTitle: 'CANYON',
+    theme: 'canyon',
+    mechanicLabel: '🌪 UPDRAFTS',
+    mechanicHint: 'RIDE THE WIND • FLY THROUGH RINGS',
     width: 28,
     samples: 600,
-    allowCrestAirtime: false,
-    fogColor: 0x164478,
-    fogDensity: 0.00062,
-    abyssColor: 0x0b2c54,
-    // 3 Seamless Twisting Elevated Shorter Upper Roads (flush entry & exit ramps aligned directly with main track!)
-    jumpDecks: [
-      { entryU: 0.088, exitU: 0.235, elev: 11.5, width: 15.5, twistAmp: 19, twistSign:  1 },
-      { entryU: 0.415, exitU: 0.545, elev: 11.5, width: 15.5, twistAmp: 18, twistSign: -1 },
-      { entryU: 0.760, exitU: 0.895, elev: 11.5, width: 15.5, twistAmp: 19, twistSign:  1 }
-    ],
-    splits: [
-      { start: 0.285, end: 0.365, maxGap: 5.6, extraOut: 12.0, leftElev: 4.5, rightElev: -3.5 },
-      { start: 0.610, end: 0.705, maxGap: 5.6, extraOut: 12.0, leftElev: -3.0, rightElev: 4.5 }
-    ],
-    openDropZones: [
-      { start: 0.28, end: 0.37 },
-      { start: 0.60, end: 0.71 }
+    fogColor: 0x3a1e2a,
+    fogDensity: 0.0009,
+    abyssColor: 0x3b2418,
+    splits: [],
+    openDropZones: [],
+    // Thermal columns: enter within halfW of lat at u, ride an arc of spanU (track fraction) peaking
+    // at height metres. Rings sit on the arc at the given fractions / lateral offsets.
+    thermals: [
+      { u: 0.040, lat: 0, halfW: 6, spanU: 0.055, height: 13, rings: [[0.3, 0], [0.5, 6], [0.72, -3]] },
+      { u: 0.295, lat: -5, halfW: 6, spanU: 0.050, height: 12, rings: [[0.3, -5], [0.5, 1], [0.72, 5]] },
+      { u: 0.545, lat: 4, halfW: 6, spanU: 0.050, height: 12, rings: [[0.3, 4], [0.5, -2], [0.72, -6]] },
+      { u: 0.735, lat: 0, halfW: 6, spanU: 0.055, height: 14, rings: [[0.3, 0], [0.5, -6], [0.72, 2]] }
     ],
     controlPoints: [
-      new THREE.Vector3(0, 42, 130),
-      new THREE.Vector3(0, 42, -75),
-      new THREE.Vector3(50, 48, -255),
-      new THREE.Vector3(200, 54, -370),
-      new THREE.Vector3(385, 48, -350),
-      new THREE.Vector3(510, 32, -210),
-      new THREE.Vector3(520, 24, -20),
-      new THREE.Vector3(385, 28, 100),
-      new THREE.Vector3(480, 40, 265),
-      new THREE.Vector3(365, 50, 415),
-      new THREE.Vector3(180, 42, 465),
-      new THREE.Vector3(-20, 30, 445),
-      new THREE.Vector3(-195, 34, 380),
-      new THREE.Vector3(-280, 44, 265),
-      new THREE.Vector3(-175, 46, 215),
-      new THREE.Vector3(-50, 42, 215)
+      new THREE.Vector3(0, 18, 250),      // 0: Trading-post start straight
+      new THREE.Vector3(0, 18, -40),
+      new THREE.Vector3(-50, 20, -250),   // 2: Into the gorge
+      new THREE.Vector3(-190, 26, -380),
+      new THREE.Vector3(-380, 34, -380),  // 4: Mesa top
+      new THREE.Vector3(-500, 34, -240),
+      new THREE.Vector3(-470, 28, -60),   // 6: Switchback descent
+      new THREE.Vector3(-330, 20, 40),
+      new THREE.Vector3(-260, 20, 190),   // 8: Hoodoo valley
+      new THREE.Vector3(-300, 26, 340),
+      new THREE.Vector3(-190, 30, 480),   // 10: Rim road
+      new THREE.Vector3(-10, 26, 520),
+      new THREE.Vector3(120, 22, 430),    // 12: Arch bend
+      new THREE.Vector3(110, 18, 330)
     ],
-    // Lower tracks beneath EACH of the 3 jumps have a thrilling series of 3 consecutive speed-up boost pads!
     boostPads: [
-      { u: 0.040, lat: 0 },
-      // Lower Track Speed-Up Chain #1 (under Jump Deck #1)
-      { u: 0.128, lat: 0 },
-      { u: 0.168, lat: -3.2 },
-      { u: 0.208, lat: 3.2 },
-      // Mid Split #1
-      { u: 0.322, lat: -13.5 },
-      { u: 0.328, lat: 13.5 },
-      // Lower Track Speed-Up Chain #2 (under Jump Deck #2)
-      { u: 0.455, lat: 0 },
-      { u: 0.490, lat: 3.2 },
-      { u: 0.525, lat: -3.2 },
-      // Mid Split #2
-      { u: 0.655, lat: -13.5 },
-      { u: 0.662, lat: 13.5 },
-      // Lower Track Speed-Up Chain #3 (under Jump Deck #3)
-      { u: 0.800, lat: 0 },
-      { u: 0.838, lat: -3.2 },
-      { u: 0.875, lat: 3.2 },
-      { u: 0.950, lat: 0 }
+      { u: 0.150, lat: 0 },
+      { u: 0.225, lat: 4 },
+      { u: 0.450, lat: -4 },
+      { u: 0.660, lat: 0 },
+      { u: 0.880, lat: 0 }
     ],
-    itemRows: [0.06, 0.26, 0.39, 0.58, 0.73, 0.93]
+    itemRows: [0.13, 0.26, 0.42, 0.64, 0.85, 0.96]
   },
   {
     id: 'apokolips',
@@ -737,137 +695,134 @@ export const COURSES = [
     itemRows: [0.11, 0.30, 0.56, 0.72, 0.90]
   },
   {
-    id: 'oa',
+    // STORM COAST (replaced Oa Lantern Citadel; original archived in archive/retired-tracks.js)
+    // A cliff-top coast road where the weather changes every lap. Lap 1: clear golden evening.
+    // Lap 2: a storm rolls in (rain, lightning) and clearly outlined puddles turn slick: drifts
+    // charge faster and slide further. Lap 3: dawn, and the drying puddles become boost strips.
+    // Puddle effects follow each car's own lap, so racers on different laps are treated fairly.
+    id: 'storm',
     issueNum: 11,
-    coverTitle: 'OA LANTERN CITADEL',
-    coverSub: '20-TURN SLALOM',
-    bannerTitle: 'OA CITADEL GP',
-    mapTitle: 'OA CITADEL',
-    theme: 'oa',
-    mechanicLabel: '⛷ 20-TURN SLALOM',
-    mechanicHint: 'DRIFT THE 20 SHARP TURNS',
-    slalomGates: true,
+    coverTitle: 'STORM COAST',
+    coverSub: 'WEATHER EVERY LAP',
+    bannerTitle: 'STORM COAST GP',
+    mapTitle: 'STORM COAST',
+    theme: 'storm',
+    mechanicLabel: '⛈ WEATHER',
+    mechanicHint: 'STORM PUDDLES DRIFT • DAWN PUDDLES BOOST',
     width: 28,
-    samples: 760,
-    allowCrestAirtime: false,
-    fogColor: 0x031a0f,
-    fogDensity: 0.00072,
-    abyssColor: 0x010d07,
-    hardLightZones: [
-      { start: 0.14, end: 0.34 },
-      { start: 0.55, end: 0.78 }
-    ],
+    samples: 600,
+    fogColor: 0x6b4a5a,
+    fogDensity: 0.0006,
+    abyssColor: 0x0d2433,
     splits: [],
     openDropZones: [],
-    // 20-Turn Crisp Alternating Ski-Slalom Circuit (10 Northbound + 10 Southbound turns with 180m+ leg separation!)
-    controlPoints: (() => {
-      const pts = [
-        new THREE.Vector3(0, 62, 170), // Start Straight
-        new THREE.Vector3(0, 62,  65)
-      ];
-      // Outward Northbound Slalom: 10 sharp alternating left/right ski turns descending gently (y=60 -> y=30)
-      for (let k = 0; k < 10; k++) {
-        const side = k % 2 === 0 ? -1 : 1;
-        const z = -15 - k * 76;
-        const y = 60 - k * 3.0;
-        pts.push(new THREE.Vector3(side * 48, y, z));
-      }
-      // Wide North U-Turn Sweeper over to Return Slalom Lane (x = +290)
-      pts.push(
-        new THREE.Vector3(45,  28, -795),
-        new THREE.Vector3(165, 28, -830),
-        new THREE.Vector3(275, 28, -795)
-      );
-      // Return Southbound Slalom: 10 MORE sharp alternating ski turns climbing back up (y=30 -> y=60)
-      for (let k = 0; k < 10; k++) {
-        const side = k % 2 === 0 ? 1 : -1;
-        const z = -700 + k * 76;
-        const y = 30 + k * 3.0;
-        pts.push(new THREE.Vector3(290 + side * 48, y, z));
-      }
-      // Wide South U-Turn Sweeper returning cleanly onto Start Straight
-      pts.push(
-        new THREE.Vector3(265, 62, 165),
-        new THREE.Vector3(145, 62, 235),
-        new THREE.Vector3(22,  62, 220)
-      );
-      return pts;
-    })(),
-    boostPads: [
-      { u: 0.03, lat: 0 },
-      { u: 0.14, lat: 0 },
-      { u: 0.28, lat: 0 },
-      { u: 0.44, lat: 0 },
-      { u: 0.56, lat: 0 },
-      { u: 0.72, lat: 0 },
-      { u: 0.86, lat: 0 },
-      { u: 0.95, lat: 0 }
-    ],
-    itemRows: [0.08, 0.22, 0.38, 0.52, 0.68, 0.84, 0.94]
-  },
-  {
-    id: 'watchtower',
-    issueNum: 12,
-    coverTitle: 'WATCHTOWER FINALE',
-    coverSub: 'LOOPS & GLIDE PADS',
-    bannerTitle: 'WATCHTOWER FINALE GP',
-    mapTitle: 'WATCHTOWER',
-    theme: 'watchtower',
-    mechanicLabel: '⟰ GLIDE PADS',
-    mechanicHint: 'HIT ▲ PADS TO GLIDE',
-    width: 28,
-    samples: 700,
-    useParallelTransport: true,
-    fogColor: 0x03081a,
-    fogDensity: 0.00052,
-    abyssColor: 0x01040d,
-    // Clearly marked animated Up-Arrow Launch & Glide Patches!
-    glideLaunchPads: [
-      { u: 0.04, lat:  0.0 },
-      { u: 0.31, lat:  0.0 },
-      { u: 0.39, lat:  0.0 },
-      { u: 0.69, lat:  0.0 },
-      { u: 0.87, lat:  0.0 }
-    ],
-    splits: [
-      { start: 0.72, end: 0.84, maxGap: 5.8, extraOut: 12.2, leftElev: 4.5, rightElev: -4.5 }
-    ],
-    openDropZones: [
-      { start: 0.71, end: 0.85 }
+    coastX: 495,
+    // Puddles: centre u / lat, half-length (m) along the road, half-width (m) across it
+    puddles: [
+      { u: 0.060, lat: -4, halfLen: 9, halfW: 4 },
+      { u: 0.140, lat: 5, halfLen: 9, halfW: 4 },
+      { u: 0.220, lat: -3, halfLen: 10, halfW: 4.5 },
+      { u: 0.310, lat: 4, halfLen: 9, halfW: 4 },
+      { u: 0.370, lat: -5, halfLen: 9, halfW: 4 },
+      { u: 0.460, lat: 3, halfLen: 10, halfW: 4.5 },
+      { u: 0.530, lat: -4, halfLen: 9, halfW: 4 },
+      { u: 0.600, lat: 5, halfLen: 9, halfW: 4 },
+      { u: 0.690, lat: -2, halfLen: 10, halfW: 4.5 },
+      { u: 0.760, lat: 4, halfLen: 9, halfW: 4 },
+      { u: 0.840, lat: -5, halfLen: 9, halfW: 4 },
+      { u: 0.910, lat: 3, halfLen: 10, halfW: 4.5 }
     ],
     controlPoints: [
-      new THREE.Vector3(0, 40, 140),
-      new THREE.Vector3(0, 40, -35),
-      new THREE.Vector3(0, 40, -185),
-      ...makeVerticalLoopPoints(0, 40, -260, 54, 48, 17, -1),
-      new THREE.Vector3(48, 40, -395),
-      new THREE.Vector3(155, 52, -475),
-      new THREE.Vector3(305, 60, -440),
-      new THREE.Vector3(410, 50, -310),
-      new THREE.Vector3(415, 40, -145),
-      new THREE.Vector3(415, 40, -35),
-      ...makeVerticalLoopPoints(415, 40, 45, 54, -48, 17, 1),
-      new THREE.Vector3(367, 40, 190),
-      new THREE.Vector3(275, 48, 315),
-      new THREE.Vector3(110, 42, 365),
-      new THREE.Vector3(-75, 36, 355),
-      new THREE.Vector3(-140, 40, 280),
-      new THREE.Vector3(-60, 40, 215)
+      new THREE.Vector3(-44, 24, 230),    // 0: Harbour-wall start straight
+      new THREE.Vector3(11, 24, -88),
+      new THREE.Vector3(99, 29, -286),    // 2: Climb to the headland
+      new THREE.Vector3(275, 35, -374),
+      new THREE.Vector3(418, 40, -264),   // 4: Cliff-edge crest
+      new THREE.Vector3(451, 35, -66),    // 5: Coast road (ocean on your left)
+      new THREE.Vector3(440, 31, 143),
+      new THREE.Vector3(396, 33, 341),
+      new THREE.Vector3(242, 37, 484),    // 8: Chapel point
+      new THREE.Vector3(55, 33, 528),
+      new THREE.Vector3(-110, 29, 480),   // 10: Moor descent
+      new THREE.Vector3(-150, 26, 350)
     ],
     boostPads: [
-      { u: 0.07, lat: 0 },   // Loop #1 Launch
-      { u: 0.14, lat: 0 },
-      { u: 0.28, lat: 0 },
-      { u: 0.45, lat: 0 },   // Loop #2 Launch
-      { u: 0.52, lat: 0 },
-      { u: 0.65, lat: 0 },
-      { u: 0.77, lat: -13.5 },
-      { u: 0.79, lat: 13.5 },
-      { u: 0.93, lat: 0 }
+      { u: 0.100, lat: 0 },
+      { u: 0.270, lat: 0 },
+      { u: 0.500, lat: 0 },
+      { u: 0.650, lat: 0 },
+      { u: 0.800, lat: -2 },
+      { u: 0.960, lat: 0 }
     ],
-    itemRows: [0.05, 0.31, 0.43, 0.68, 0.78, 0.91]
+    itemRows: [0.035, 0.18, 0.41, 0.57, 0.73, 0.87]
   },
-  // ==================== GRAND PRIX 4: INFINITY CUP (4 CREATIVE COSMIC TRACKS ~2,850-3,050m!) ====================
+  {
+    // CLOCKTOWER HARBOUR (replaced Watchtower Finale; original archived in archive/retired-tracks.js)
+    // A dusk harbour loop. Signature: a timed drawbridge on the canal crossing. The high bridge road
+    // (left fork) carries two boost pads; when the clocktower runs out of green, bollards rise and
+    // funnel everyone onto the low quay road (right fork) while the bridge leaves lift.
+    id: 'harbour',
+    issueNum: 12,
+    coverTitle: 'CLOCKTOWER HARBOUR',
+    coverSub: 'TIMED DRAWBRIDGE',
+    bannerTitle: 'CLOCKTOWER HARBOUR GP',
+    mapTitle: 'HARBOUR',
+    theme: 'harbour',
+    mechanicLabel: '🕰 DRAWBRIDGE',
+    mechanicHint: 'BEAT THE CLOCK • TAKE THE BRIDGE',
+    width: 28,
+    samples: 640,
+    fogColor: 0x241a3a,
+    fogDensity: 0.00085,
+    abyssColor: 0x06232e,
+    splits: [
+      { start: 0.605, end: 0.695, maxGap: 6.0, extraOut: 12.0, leftElev: 5.5, rightElev: -3.5 }
+    ],
+    openDropZones: [],
+    // Timed bascule bridge over the canal on the LEFT fork of split 0 (times in seconds of race clock)
+    drawbridge: {
+      splitIdx: 0,
+      funnelStartU: 0.580,
+      armU: 0.598,
+      gateEndU: 0.626,     // keep guiding until the forks have fully separated
+      gapU: 0.650,
+      gapHalfU: 0.0085,
+      period: 16,
+      warnAt: 7.0,
+      armDownAt: 8.0,
+      armMoveDur: 0.8,
+      leavesUpAt: 9.0,
+      leafMoveDur: 1.4,
+      leavesDownAt: 11.6,
+      armUpAt: 13.2,
+    },
+    controlPoints: [
+      new THREE.Vector3(0, 16, 240),      // 0: Quayside start straight
+      new THREE.Vector3(0, 16, -60),
+      new THREE.Vector3(35, 18, -290),    // 2: Fish-market sweep
+      new THREE.Vector3(190, 24, -440),
+      new THREE.Vector3(410, 26, -460),   // 4: Lighthouse point
+      new THREE.Vector3(580, 24, -340),
+      new THREE.Vector3(610, 22, -140),   // 6: Breakwater run
+      new THREE.Vector3(510, 20, 30),     // 7: Canal approach (drawbridge fork)
+      new THREE.Vector3(320, 18, 70),     // 8: Canal crossing
+      new THREE.Vector3(150, 16, 120),    // 9: Warehouse hairpin
+      new THREE.Vector3(170, 18, 300),
+      new THREE.Vector3(110, 18, 440),    // 11: Container yard
+      new THREE.Vector3(-20, 17, 470),
+      new THREE.Vector3(-80, 16, 360)     // 13: Final bend onto the quay
+    ],
+    boostPads: [
+      { u: 0.060, lat: 0 },
+      { u: 0.250, lat: -4.0 },
+      { u: 0.420, lat: 4.0 },
+      { u: 0.632, lat: -16 },   // High bridge road reward (before the leaves)
+      { u: 0.672, lat: -16 },   // High bridge road reward (after the leaves)
+      { u: 0.800, lat: 0 },
+      { u: 0.925, lat: 0 }
+    ],
+    itemRows: [0.08, 0.30, 0.47, 0.56, 0.76, 0.90]
+  },
   {
     id: 'blackhole',
     issueNum: 13,
@@ -1154,7 +1109,7 @@ export const GRAND_PRIXS = [
     difficultyLabel: 'NORMAL',
     aiSpeedScale: 0.98,
     aiCarTier: 0,
-    courseIndices: [0, 1, 5, 6], // Metropolis, Fortress, Gotham Loop, Atlantis Hydro-Tube
+    courseIndices: [0, 1, 5, 6], // Metropolis, Fortress, Gotham Loop, Midnight Carnival
     unlocksGp: 1,
     unlocksCarTier: 1,
     unlockText: 'UNLOCKED: TITAN CUP + TRIDENT HYDRO!',
@@ -1172,7 +1127,7 @@ export const GRAND_PRIXS = [
     difficultyLabel: 'HARD',
     aiSpeedScale: 1.11,
     aiCarTier: 1,
-    courseIndices: [3, 2, 7, 8], // Sky-Spire, Phantom Zone, Themyscira, Apokolips Forge
+    courseIndices: [3, 2, 7, 8], // Sky-Spire, Monorail Junction, Updraft Canyon, Apokolips Forge
     unlocksGp: 2,
     unlocksCarTier: 2,
     unlockText: 'UNLOCKED: COSMIC CUP + SOLAR NOVA!',
@@ -1192,7 +1147,7 @@ export const GRAND_PRIXS = [
     difficultyLabel: 'MASTER',
     aiSpeedScale: 1.21,
     aiCarTier: 2,
-    courseIndices: [4, 9, 10, 11], // Galactic Warpway, Speed Force, Oa Citadel, Watchtower Finale
+    courseIndices: [4, 9, 10, 11], // Galactic Warpway, Speed Force, Storm Coast, Clocktower Harbour
     unlocksGp: 3,
     unlocksCarTier: 3,
     unlockText: 'UNLOCKED: INFINITY CUP + NOVA VALKYRIE!',
@@ -1228,6 +1183,51 @@ export const GRAND_PRIXS = [
   }
 ];
 export const GP_POINTS_BY_RANK = [10, 6, 3, 1];
+
+// BRIEF INTRO TRACK (First-time player onboarding: Forward -> Steer -> Nitro -> Gift Cubes -> Drift!)
+export const INTRO_COURSE = {
+  id: 'intro',
+  isIntro: true,
+  issueNum: 0,
+  issueLabel: 'TRAINING',
+  name: 'HERO PROVING GROUNDS',
+  shortName: 'INTRO TRACK',
+  coverTitle: 'HERO PROVING GROUNDS',
+  coverSub: 'FIRST-TIME TRAINING TRACK',
+  bannerTitle: 'HERO PROVING GROUNDS',
+  mapTitle: 'INTRO TRACK',
+  theme: 'metropolis',
+  mechanicLabel: '★ TRAINING',
+  mechanicHint: 'FOLLOW THE 5 DRIVING STEPS',
+  width: 32,
+  samples: 360,
+  fogColor: 0x090d1e,
+  fogDensity: 0.0011,
+  abyssColor: 0x060918,
+  allowCrestAirtime: false,
+  splits: [],
+  openDropZones: [],
+  // Brief, smooth, wide scenic loop (~1,240m): straight launch -> gentle S-sweep -> Nitro runway -> Gift Cubes -> wide drifting curve
+  controlPoints: [
+    new THREE.Vector3(0, 16, 120),
+    new THREE.Vector3(0, 16, -60),
+    new THREE.Vector3(35, 18, -175),
+    new THREE.Vector3(135, 20, -225),
+    new THREE.Vector3(240, 18, -165),
+    new THREE.Vector3(265, 16, -35),
+    new THREE.Vector3(245, 16, 110),
+    new THREE.Vector3(175, 18, 225),
+    new THREE.Vector3(60, 18, 260),
+    new THREE.Vector3(-10, 16, 205),
+  ],
+  boostPads: [
+    { u: 0.28, lat: 0 },
+    { u: 0.54, lat: 0 },
+    { u: 0.86, lat: 0 },
+  ],
+  // Generous rows of ? Gift Cubes so players always have a row right ahead during Step 4
+  itemRows: [0.16, 0.34, 0.50, 0.66, 0.82],
+};
 
 // Normalize canonical display fields on every course so menus, HUD, finish screen & a11y never see undefined
 for (const c of COURSES) {

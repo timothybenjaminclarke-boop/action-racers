@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { state } from '../state/gameState.js';
-import { scene, renderer, disposeObject3D } from '../rendering/scene.js';
+import { state, isLocal2P } from '../state/gameState.js';
+import { scene, renderer, disposeObject3D, camera, cameraP2 } from '../rendering/scene.js';
 import {
   getComicBubbleTexture,
   kirbyTexCyan,
@@ -8,6 +8,7 @@ import {
   kirbyTexCrimson,
   smokeTex,
 } from '../rendering/textures.js';
+import { updateSkidMarks, clearSkidMarks } from './skidMarks.js';
 
 // =========================================================================
 // POOLED 3D ACTION SOUND BUBBLES (11 reusable sprites -> 0 per-spawn allocs)
@@ -41,6 +42,10 @@ function initBubblePool() {
   }
 }
 
+const _bubbleSide = new THREE.Vector3();
+const _bubbleUp = new THREE.Vector3();
+let _bubbleFlip = 1;
+
 export function spawnComicBubble(word, worldPos, style = 'action', scale = 1.0) {
   initBubblePool();
   let slot = bubblePool.find((b) => !b.active);
@@ -56,12 +61,33 @@ export function spawnComicBubble(word, worldPos, style = 'action', scale = 1.0) 
     worldPos.y + 3.6 + Math.random() * 1.1,
     worldPos.z + (Math.random() - 0.5) * 1.5
   );
+
+  // Bubbles spawned right in front of a chase camera (i.e. on your own car) used to fill the middle
+  // of the screen and hide the road. Shrink them, lift them, and push them to one side of the view.
+  let sizeMult = 1;
+  // cameraP2 only tracks P2 in split-screen; elsewhere it's parked at a stale spot, so ignore it
+  const activeCams = isLocal2P() ? [camera, cameraP2] : [camera];
+  const nearCam = activeCams.reduce((best, cam) => {
+    const d = cam.position.distanceTo(slot.sprite.position);
+    return d < best.d ? { cam, d } : best;
+  }, { cam: null, d: Infinity });
+  if (nearCam.cam && nearCam.d < 30) {
+    const closeness = 1 - nearCam.d / 30;
+    sizeMult = THREE.MathUtils.lerp(0.72, 0.42, closeness);
+    _bubbleSide.setFromMatrixColumn(nearCam.cam.matrixWorld, 0);
+    _bubbleUp.setFromMatrixColumn(nearCam.cam.matrixWorld, 1);
+    _bubbleFlip = -_bubbleFlip;
+    slot.sprite.position
+      .addScaledVector(_bubbleSide, _bubbleFlip * (3.2 + closeness * 2.5))
+      .addScaledVector(_bubbleUp, 1.6 + closeness * 1.8);
+  }
+
   slot.sprite.visible = true;
   slot.active = true;
   slot.age = 0;
-  slot.life = 0.92;
-  slot.baseScaleX = 7.4 * scale;
-  slot.baseScaleY = 3.7 * scale;
+  slot.life = sizeMult < 1 ? 0.8 : 0.92;
+  slot.baseScaleX = 7.4 * scale * sizeMult;
+  slot.baseScaleY = 3.7 * scale * sizeMult;
   slot.vy = 4.5;
   activeBubbles.push(slot);
 }
@@ -170,6 +196,7 @@ export function spawnKirbyParticle(pos, vel, kind = 'krackle') {
 }
 
 export function updateFX(dt) {
+  updateSkidMarks(dt);
   // Update pooled 3D Action Sound Bubbles
   for (let i = activeBubbles.length - 1; i >= 0; i--) {
     const b = activeBubbles[i];
@@ -228,6 +255,7 @@ export function updateFX(dt) {
 }
 
 export function clearTransientRaceFX() {
+  clearSkidMarks();
   for (let i = state.activeTraps.length - 1; i >= 0; i--) {
     const tr = state.activeTraps[i];
     scene.remove(tr.mesh);

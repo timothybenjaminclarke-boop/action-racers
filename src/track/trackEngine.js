@@ -22,7 +22,9 @@ import {
   splitSignTex,
   boostPadTexture,
   createStartBannerTexture,
+  getCarnivalStripeTexture,
 } from '../rendering/textures.js';
+import { beatLightMat } from './carnival.js';
 
 export const worldUp = new THREE.Vector3(0, 1, 0);
 export const boostPadMat = new THREE.MeshBasicMaterial({
@@ -36,18 +38,33 @@ export function smoothstep01(x) {
   return t * t * (3 - 2 * t);
 }
 
+// Clocktower Harbour: the canal gap on the drawbridge (left) fork is spanned by animated bridge
+// leaves instead of static road, so the road mesh, rails and stripes skip it.
+export function isInDrawbridgeGap(course, u) {
+  const db = course && course.drawbridge;
+  if (!db) return false;
+  const w = ((u % 1) + 1) % 1;
+  return w >= db.gapU - db.gapHalfU && w <= db.gapU + db.gapHalfU;
+}
+
 // Returns exact deck geometry / guardrails / split chasm info at any normalized track u
 export function getRoadDeckInfo(u, course = state.currentCourse) {
   const wrapped = ((u % 1) + 1) % 1;
   const halfW = course.width * 0.5;
 
   let inOpenDrop = false;
+  let dropBackedBySplit = false;
   for (const z of course.openDropZones) {
     if (wrapped >= z.start && wrapped <= z.end) {
       inOpenDrop = true;
+      dropBackedBySplit = (course.splits || []).some((sp) => sp.start < z.end && sp.end > z.start);
       break;
     }
   }
+  // A drop zone that exists for a split only opens its outer edges once the decks have actually
+  // separated. Before that (the lead-in and ramp) the outer guardrails stay, so cars carried wide
+  // by a corner are no longer dropped off an un-signposted edge right before the fork.
+  const SPLIT_OUTER_OPEN_AT = 0.6;
 
   const openLeftForShortcut = false;
   const openRightForShortcut = false;
@@ -65,6 +82,7 @@ export function getRoadDeckInfo(u, course = state.currentCourse) {
       if (s > 0.04) {
         const gapHalf = s * sp.maxGap;
         const outer = halfW + s * sp.extraOut;
+        const outerOpen = inOpenDrop && (!dropBackedBySplit || s >= SPLIT_OUTER_OPEN_AT);
         return {
           isSplit: true,
           splitFactor: s,
@@ -74,7 +92,7 @@ export function getRoadDeckInfo(u, course = state.currentCourse) {
             max: -gapHalf,
             center: (-outer - gapHalf) * 0.5,
             elev: s * sp.leftElev,
-            hasLeftRail: !inOpenDrop,
+            hasLeftRail: !outerOpen,
             hasRightRail: false // inner chasm edge is ALWAYS open!
           },
           rightDeck: {
@@ -83,7 +101,7 @@ export function getRoadDeckInfo(u, course = state.currentCourse) {
             center: (gapHalf + outer) * 0.5,
             elev: s * sp.rightElev,
             hasLeftRail: false, // inner chasm edge is ALWAYS open!
-            hasRightRail: !inOpenDrop
+            hasRightRail: !outerOpen
           }
         };
       }
@@ -99,8 +117,8 @@ export function getRoadDeckInfo(u, course = state.currentCourse) {
       max: halfW,
       center: 0,
       elev: 0,
-      hasLeftRail: !inOpenDrop && !openLeftForShortcut,
-      hasRightRail: !inOpenDrop && !openRightForShortcut
+      hasLeftRail: !(inOpenDrop && !dropBackedBySplit) && !openLeftForShortcut,
+      hasRightRail: !(inOpenDrop && !dropBackedBySplit) && !openRightForShortcut
     },
     rightDeck: null
   };
@@ -174,6 +192,14 @@ export function getCoursePhysics(course, u, r = null) {
   // Speed Force Ring: Escalating x1..x5 Speed Force Flow raises base top speed!
   if (r && r.lightningChain > 0 && course.maxLightningChain) {
     out.baseSpeedMult *= (1 + r.lightningChain * 0.06);
+  }
+
+  // Storm Coast: standing in a storm puddle (flag set per frame by the storm module)
+  if (r && (r.puddleTimer || 0) > 0) {
+    out.driftChargeMult *= 1.8;
+    out.driftSlipMult *= 1.35;
+    out.steerMult *= 0.86;
+    out.zoneTag = 'PUDDLE';
   }
 
   // Glide Override (Watchtower Up-Arrow Glide Pads & Lantern Prism Tactical Hop)
@@ -346,7 +372,7 @@ export function buildTrackGeometry(course) {
   const underColorMap = {
     space: 0x11183d, phantom: 0x1e0b42, fortress: 0x0e244a, skyscraper: 0x1e2b58,
     gotham: 0x12131d, atlantis: 0x06324d, apokolips: 0x2b0a0a,
-    speedforce: 0x3b0712, themyscira: 0x383447, oa: 0x053d22, watchtower: 0x112042,
+    speedforce: 0x3b0712, themyscira: 0x383447, oa: 0x053d22, harbour: 0x2c2433, canyon: 0x4a2a20, carnival: 0x2a1a33, retro: 0x7a8aa0, storm: 0x3a3d45,
     blackhole: 0x1a0b33, asteroids: 0x262b40, wormhole: 0x2a094f, starbattle: 0x1c253b
   };
   const underMat = toonMat(underColorMap[course.theme] || 0x162044);
@@ -493,7 +519,9 @@ export function buildTrackGeometry(course) {
       const l1 = info1.isSplit ? info1.leftDeck : { min: -halfW, max: 0, elev: 0 };
       const r0 = info0.isSplit ? info0.rightDeck : { min: 0, max: halfW, elev: 0 };
       const r1 = info1.isSplit ? info1.rightDeck : { min: 0, max: halfW, elev: 0 };
-      pushDeckSegment(i, i + 1, l0, l1);
+      // Leave the canal gap open on the drawbridge fork; the bridge leaves fill it
+      const inGap = isInDrawbridgeGap(course, i / state.TRACK_SAMPLES) && isInDrawbridgeGap(course, (i + 1) / state.TRACK_SAMPLES);
+      if (!inGap) pushDeckSegment(i, i + 1, l0, l1);
       pushDeckSegment(i, i + 1, r0, r1);
     } else {
       pushDeckSegment(i, i + 1, info0.leftDeck, info1.leftDeck);
@@ -562,7 +590,8 @@ export function buildTrackGeometry(course) {
       if (numSegs > 1 && i % segSize === 0) flushRailRun();
       const uHere = i / state.TRACK_SAMPLES;
       const info = getRoadDeckInfo(uHere, course);
-      const hasRail = side === -1 ? info.leftDeck.hasLeftRail : (info.rightDeck ? info.rightDeck.hasRightRail : info.leftDeck.hasRightRail);
+      const hasRail = (side === -1 ? info.leftDeck.hasLeftRail : (info.rightDeck ? info.rightDeck.hasRightRail : info.leftDeck.hasRightRail))
+        && !(side === -1 && info.isSplit && isInDrawbridgeGap(course, uHere));
       if (hasRail) {
         const f = state.trackFrames[i];
         const latEdge = side === -1 ? info.leftDeck.min - 0.45 : (info.rightDeck ? info.rightDeck.max : info.leftDeck.max) + 0.45;
@@ -578,6 +607,8 @@ export function buildTrackGeometry(course) {
     }
     flushRailRun();
   });
+
+  buildOpenEdgeHazardStripes(course);
 
   // PURE FLOATING Split-Track Arrow Signs high overhead — ZERO vertical bars, posts, or physical barriers!
   course.splits.forEach((sp) => {
@@ -646,6 +677,17 @@ export function buildTrackGeometry(course) {
     if (course.corkscrewTwistZones) {
       for (const tw of course.corkscrewTwistZones) {
         if (u >= tw.start - 0.015 && u <= tw.end + 0.015) return true;
+      }
+    }
+    // Monorail Junction: no arches under the elevated train beam
+    if (course.monorail && u >= course.monorail.startU - 0.02 && u <= course.monorail.endU + 0.02) return true;
+    // Updraft Canyon: keep arches (and their rock) well clear of every flight arc
+    if (course.thermals) {
+      for (const th of course.thermals) {
+        let d = u - th.u;
+        if (d < -0.5) d += 1;
+        if (d > 0.5) d -= 1;
+        if (d >= -0.02 && d <= th.spanU + 0.02) return true;
       }
     }
     if (course.orbitalStrikes) {
@@ -755,6 +797,99 @@ export function buildTrackGeometry(course) {
         crystalBeam.scale.set(1.8, 0.9, 0.9);
         attachInkOutline(crystalBeam, 0.14);
         archGroup.add(crystalBeam);
+      } else if (course.theme === 'storm') {
+        // Old stone gateposts with a lintel and a swinging storm lantern
+        const stone = toonMat(0xb8b2a6);
+        [-1, 1].forEach((side) => {
+          const pillar = new THREE.Mesh(new THREE.BoxGeometry(2.2, 11.5, 2.2), stone);
+          pillar.position.set(side * (halfW + 1.6), 5.75, 0);
+          attachInkOutline(pillar, 0.14);
+          archGroup.add(pillar);
+        });
+        const lintel = new THREE.Mesh(new THREE.BoxGeometry(course.width + 5.4, 1.6, 2.4), stone);
+        lintel.position.set(0, 12.2, 0);
+        attachInkOutline(lintel, 0.14);
+        const lantern = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.6, 1.1), new THREE.MeshBasicMaterial({ color: 0xffc46b }));
+        lantern.position.set(0, 10.4, 0);
+        archGroup.add(lintel, lantern);
+      } else if (course.theme === 'retro') {
+        // Space-age parabolic arch: white sweep with a teal racing stripe and tangerine tips
+        const whiteMat = toonMat(0xf5f7fa);
+        const tealMat = toonMat(0x26c6da);
+        const span = halfW + 2.2;
+        const sweep = new THREE.Mesh(new THREE.TorusGeometry(span, 0.75, 8, 30, Math.PI), whiteMat);
+        sweep.position.set(0, 0.2, 0);
+        sweep.scale.set(1, 0.85, 1);
+        attachInkOutline(sweep, 0.12);
+        const stripe = new THREE.Mesh(new THREE.TorusGeometry(span, 0.3, 6, 30, Math.PI), tealMat);
+        stripe.position.set(0, 0.2, 0.62);
+        stripe.scale.set(1, 0.85, 1);
+        archGroup.add(sweep, stripe);
+        [-1, 1].forEach((side) => {
+          const tip = new THREE.Mesh(new THREE.SphereGeometry(1.1, 12, 8), toonMat(0xff8a3d));
+          tip.position.set(side * span, 0.6, 0);
+          archGroup.add(tip);
+        });
+      } else if (course.theme === 'carnival') {
+        // Candy-striped poles strung with bulbs that flash on the beat
+        const poleMat = toonMat(0xffffff, { map: getCarnivalStripeTexture('#ff1744', '#fff4d6', 6) });
+        [-1, 1].forEach((side) => {
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 12.5, 10), poleMat);
+          pole.position.set(side * (halfW + 1.1), 6.2, 0);
+          attachInkOutline(pole, 0.1);
+          archGroup.add(pole);
+          const topper = new THREE.Mesh(new THREE.SphereGeometry(0.9, 10, 8), beatLightMat(0xffd54f));
+          topper.position.set(side * (halfW + 1.1), 12.8, 0);
+          archGroup.add(topper);
+        });
+        const colors = [0xff4fa0, 0xffd54f, 0x00e5ff, 0x76ff03];
+        const span = halfW + 1.1;
+        for (let k = 0; k <= 12; k++) {
+          const x = -span + (2 * span * k) / 12;
+          const sag = (1 - (x / span) ** 2) * 2.6;
+          const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), beatLightMat(colors[k % colors.length]));
+          bulb.position.set(x, 12.2 - sag, 0);
+          archGroup.add(bulb);
+        }
+      } else if (course.theme === 'canyon') {
+        // Natural sandstone arch: a weathered rock bow over the road, banded in reds and ochres
+        const rockMats = [toonMat(0xb5532f), toonMat(0xd9783f), toonMat(0x8f3f26)];
+        const archR = halfW + 4.5;
+        for (let k = 0; k < 3; k++) {
+          const band = new THREE.Mesh(new THREE.TorusGeometry(archR - k * 1.3, 1.6 - k * 0.25, 7, 26, Math.PI), rockMats[k]);
+          band.position.set(0, 0.5, k * 0.9 - 0.9);
+          band.scale.set(1, 0.72 + k * 0.04, 1.3);
+          attachInkOutline(band, 0.12);
+          archGroup.add(band);
+        }
+        [-1, 1].forEach((side) => {
+          const foot = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.6, 4, 7), rockMats[2]);
+          foot.position.set(side * (archR - 0.6), 1.5, 0);
+          archGroup.add(foot);
+        });
+      } else if (course.theme === 'harbour') {
+        // Wrought-iron quay arch strung with warm lanterns
+        const ironMat = toonMat(0x232331);
+        const lanternMat = new THREE.MeshBasicMaterial({ color: 0xffc46b });
+        [-1, 1].forEach((side) => {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.6, 12.5, 8), ironMat);
+          post.position.set(side * (halfW + 1.1), 6.2, 0);
+          attachInkOutline(post, 0.12);
+          archGroup.add(post);
+        });
+        const span = new THREE.Mesh(new THREE.TorusGeometry(halfW + 1.1, 0.4, 6, 24, Math.PI), ironMat);
+        span.position.set(0, 12.2, 0);
+        span.scale.set(1, 0.22, 1);
+        attachInkOutline(span, 0.12);
+        archGroup.add(span);
+        for (let k = 0; k < 7; k++) {
+          const t = (k + 0.5) / 7;
+          const x = (t - 0.5) * 2 * (halfW + 1.1);
+          const sag = Math.sqrt(Math.max(0, 1 - (x / (halfW + 1.1)) ** 2)) * (halfW + 1.1) * 0.22;
+          const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.75, 8, 6), lanternMat);
+          lantern.position.set(x, 12.2 + sag - 1.4, 0);
+          archGroup.add(lantern);
+        }
       } else {
         const postGeo = new THREE.BoxGeometry(1.1, 12.5, 1.4);
         [-1, 1].forEach((side) => {
@@ -1232,3 +1367,117 @@ export function buildBoostPads(course) {
   });
 }
 
+
+// =========================================================================
+// HAZARD STRIPES ALONG OPEN (UNGUARDED) ROAD EDGES
+// Yellow/black chevron ribbons painted on the deck wherever an edge has no guardrail
+// (open drop zones, split outer edges, and inner chasm edges) so drop-offs read at speed.
+// =========================================================================
+let _hazardStripeTex = null;
+function getHazardStripeTexture() {
+  if (_hazardStripeTex) return _hazardStripeTex;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffea00';
+  g.fillRect(0, 0, 64, 64);
+  g.fillStyle = '#05070f';
+  for (let k = -64; k < 128; k += 32) {
+    g.beginPath();
+    g.moveTo(k, 64);
+    g.lineTo(k + 16, 64);
+    g.lineTo(k + 16 + 64, 0);
+    g.lineTo(k + 64, 0);
+    g.closePath();
+    g.fill();
+  }
+  _hazardStripeTex = new THREE.CanvasTexture(c);
+  _hazardStripeTex.wrapS = THREE.RepeatWrapping;
+  _hazardStripeTex.wrapT = THREE.RepeatWrapping;
+  _hazardStripeTex.colorSpace = THREE.SRGBColorSpace;
+  _hazardStripeTex.userData = { shared: true };
+  return _hazardStripeTex;
+}
+
+function buildOpenEdgeHazardStripes(course) {
+  const N = state.TRACK_SAMPLES;
+  if (!N || !state.trackFrames || !state.trackFrames.length) return;
+  const STRIPE_W = 1.1;
+  const halfW = course.width * 0.5;
+  const mat = new THREE.MeshBasicMaterial({
+    map: getHazardStripeTexture(),
+    transparent: true,
+    opacity: 0.95,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+  });
+
+  // Each edge kind yields {edge, inward, elev} at a sample, or null when the edge is guarded/absent
+  const edgeKinds = [
+    (info) => (!info.leftDeck.hasLeftRail
+      ? { edge: info.leftDeck.min, inward: 1, elev: info.leftDeck.elev } : null),
+    (info) => {
+      const d = info.rightDeck || info.leftDeck;
+      return !d.hasRightRail ? { edge: d.max, inward: -1, elev: d.elev } : null;
+    },
+    (info) => (info.isSplit && info.hasGap ? { edge: info.leftDeck.max, inward: -1, elev: info.leftDeck.elev } : null),
+    (info) => (info.isSplit && info.hasGap && info.rightDeck ? { edge: info.rightDeck.min, inward: 1, elev: info.rightDeck.elev } : null),
+  ];
+
+  const infos = [];
+  for (let i = 0; i < N; i++) infos.push(getRoadDeckInfo(i / N, course));
+
+  edgeKinds.forEach((kindFn) => {
+    let pos = [];
+    let uv = [];
+    let runLen = 0;
+    let prevCenter = null;
+
+    const flush = () => {
+      const verts = pos.length / 6;
+      if (verts >= 3) {
+        const idx = [];
+        for (let k = 0; k < verts - 1; k++) {
+          const a = k * 2;
+          idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+        geo.setIndex(idx);
+        const m = new THREE.Mesh(geo, mat);
+        m.renderOrder = 1;
+        worldGroup.add(m);
+      }
+      pos = [];
+      uv = [];
+      runLen = 0;
+      prevCenter = null;
+    };
+
+    for (let i = 0; i < N; i++) {
+      const e = kindFn(infos[i]);
+      if (e && e.edge < 0 && infos[i].isSplit && isInDrawbridgeGap(course, i / N)) { flush(); continue; }
+      if (!e) { flush(); continue; }
+      const f = state.trackFrames[i];
+      const innerLat = e.edge + e.inward * STRIPE_W;
+      const pipeOuter = infos[i].isSplit ? 0 : getHalfPipeProfile(i / N, THREE.MathUtils.clamp(e.edge, -halfW, halfW), course).elev;
+      const pipeInner = infos[i].isSplit ? 0 : getHalfPipeProfile(i / N, THREE.MathUtils.clamp(innerLat, -halfW, halfW), course).elev;
+      const outer = f.pos.clone().addScaledVector(f.right, e.edge).addScaledVector(f.up, e.elev + pipeOuter + 0.09);
+      const inner = f.pos.clone().addScaledVector(f.right, innerLat).addScaledVector(f.up, e.elev + pipeInner + 0.09);
+      const center = outer.clone().add(inner).multiplyScalar(0.5);
+      if (prevCenter) {
+        const step = center.distanceTo(prevCenter);
+        if (step > 30) { flush(); } else { runLen += step; }
+      }
+      prevCenter = center;
+      pos.push(outer.x, outer.y, outer.z, inner.x, inner.y, inner.z);
+      const v = runLen / (STRIPE_W * 2.2);
+      uv.push(v, 0, v, 1);
+    }
+    flush();
+  });
+}
