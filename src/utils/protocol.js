@@ -135,10 +135,16 @@ export function validateRemoteSnapshot(snap, { maxShortcuts = 4, maxJumpDecks = 
  * Enforces role-based ownership so a Guest cannot spoof Host/AI racer events
  * and a Host cannot spoof Guest's own car input events.
  */
-export function isSenderAuthorizedForRacer(receiverRole, racerIdx) {
-  if (!Number.isInteger(racerIdx) || racerIdx < 0 || racerIdx > 3) return false;
-  if (receiverRole === 'host') return racerIdx === 1;
-  if (receiverRole === 'guest') return racerIdx === 0 || racerIdx === 2 || racerIdx === 3;
+/**
+ * Seat-based ownership so nobody can spoof another player's car events (rooms of up to 6).
+ * - Host receiving from a guest: only that guest's own seat.
+ * - Guest receiving from the host (host's own events, AI events, or relayed guest events):
+ *   any car except the guest's own.
+ */
+export function isSenderAuthorizedForRacer(receiverRole, racerIdx, { senderSeat = 1, mySeat = 1, maxRacers = 6 } = {}) {
+  if (!Number.isInteger(racerIdx) || racerIdx < 0 || racerIdx >= maxRacers) return false;
+  if (receiverRole === 'host') return racerIdx === senderSeat && racerIdx !== 0;
+  if (receiverRole === 'guest') return racerIdx !== mySeat;
   return false;
 }
 

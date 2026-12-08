@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PALETTE, TOTAL_LAPS, SHORTCUT_WIDTH, DRIFT_TIER1_TIME, DRIFT_TIER2_TIME, DRIFT_TIER3_TIME } from '../config/constants.js';
 import {
   state,
+  allHumansFinished,
   isLocallySimulated,
   isIntroMode,
   isTimeTrial,
@@ -2577,12 +2578,11 @@ export function handlePlayerLapCrossing(r, prevU, ds) {
       sendOnlineMsg({ type: 'event', kind: 'finish', racerIdx: state.racers.indexOf(r), finishTime: state.raceElapsed });
     }
     if (isLocal2P() || isOnline2P()) {
-      const bothDone = state.racers[0].finished && state.racers[1].finished;
-      if (bothDone) {
+      if (allHumansFinished()) {
         _showFinishScreen?.();
       } else {
-        state.splitFinishGraceTimer = 10.0;
-        const who = r === state.racers[0] ? 'PLAYER 1' : 'PLAYER 2';
+        if (state.splitFinishGraceTimer <= 0) state.splitFinishGraceTimer = 10.0;
+        const who = `PLAYER ${state.racers.indexOf(r) + 1}`;
         const placeNow = getSortedRacers().findIndex((x) => x === r) + 1;
         showCallout(`${who} FINISHED ${ordinal(placeNow)}!`, 2.0);
         sound.playHeroicFanfare();

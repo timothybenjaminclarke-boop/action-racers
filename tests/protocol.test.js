@@ -109,14 +109,18 @@ describe('WebRTC / PeerJS Protocol Security & Serialization', () => {
   });
 
   it('enforces role-based racer ownership (prevents Guest spoofing Host/AI events)', () => {
-    expect(isSenderAuthorizedForRacer('host', 1)).toBe(true);
-    expect(isSenderAuthorizedForRacer('host', 0)).toBe(false);
-    expect(isSenderAuthorizedForRacer('host', 2)).toBe(false);
+    // Host only accepts a guest's events for that guest's own seat
+    expect(isSenderAuthorizedForRacer('host', 1, { senderSeat: 1 })).toBe(true);
+    expect(isSenderAuthorizedForRacer('host', 4, { senderSeat: 4 })).toBe(true);
+    expect(isSenderAuthorizedForRacer('host', 0, { senderSeat: 1 })).toBe(false);
+    expect(isSenderAuthorizedForRacer('host', 2, { senderSeat: 1 })).toBe(false);
+    expect(isSenderAuthorizedForRacer('host', 0, { senderSeat: 0 })).toBe(false);
 
-    expect(isSenderAuthorizedForRacer('guest', 0)).toBe(true);
-    expect(isSenderAuthorizedForRacer('guest', 2)).toBe(true);
-    expect(isSenderAuthorizedForRacer('guest', 3)).toBe(true);
-    expect(isSenderAuthorizedForRacer('guest', 1)).toBe(false);
+    // A guest accepts host-relayed events for every car except its own
+    expect(isSenderAuthorizedForRacer('guest', 0, { mySeat: 3 })).toBe(true);
+    expect(isSenderAuthorizedForRacer('guest', 5, { mySeat: 3 })).toBe(true);
+    expect(isSenderAuthorizedForRacer('guest', 3, { mySeat: 3 })).toBe(false);
+    expect(isSenderAuthorizedForRacer('guest', 6, { mySeat: 3 })).toBe(false);
     expect(isSenderAuthorizedForRacer('none', 0)).toBe(false);
   });
 

@@ -2,9 +2,9 @@ import { Peer } from 'peerjs';
 import * as THREE from 'three';
 import { PEER_PREFIX, PROTOCOL_VERSION, TOTAL_LAPS, SPIN_RATE } from '../config/constants.js';
 import { COURSES, GRAND_PRIXS } from '../data/courses.js';
-import { CAR_SCHEMES } from '../data/vehicles.js';
+import { CAR_SCHEMES, MAX_RACERS } from '../data/vehicles.js';
 import { POWERUPS } from '../data/powerups.js';
-import { state, isOnline2P } from '../state/gameState.js';
+import { state, isOnline2P, onlineSeat, onlineHumanSeats, allHumansFinished } from '../state/gameState.js';
 import { dom } from '../ui/dom.js';
 import { sound } from '../audio/ComicSoundEngine.js';
 import {
@@ -46,8 +46,7 @@ export function setOnlineStatus(msg, isConnected = false) {
   dom.onlineStatusPillEl.className = isConnected ? 'online-status-pill connected' : 'online-status-pill';
 }
 
-export function sendOnlineMsg(payload) {
-  const conn = state.online.conn;
+function sendOn(conn, payload) {
   if (!conn || !conn.open) return;
   try {
     conn.send({ v: PROTOCOL_VERSION, raceSeq: state.online.raceSeq, ...payload });
@@ -56,16 +55,84 @@ export function sendOnlineMsg(payload) {
   }
 }
 
-export function sendOnlineStateSnapshot(payload) {
-  const ch = (state.online.stateConn && state.online.stateConn.open)
-    ? state.online.stateConn
-    : state.online.conn;
-  if (!ch || !ch.open) return;
-  try {
-    ch.send({ v: PROTOCOL_VERSION, raceSeq: state.online.raceSeq, ...payload });
-  } catch {
-    // Unreliable snapshot drop is harmless
+/**
+ * Reliable message. A guest sends to the host; the host sends to every connected guest
+ * (optionally skipping one, e.g. when relaying that guest's own event back out).
+ */
+export function sendOnlineMsg(payload, { exceptSeat = -1 } = {}) {
+  if (state.online.role === 'host') {
+    for (const g of state.online.guests) {
+      if (g.open && g.seat !== exceptSeat) sendOn(g.conn, payload);
+    }
+    return;
   }
+  sendOn(state.online.conn, payload);
+}
+
+/** Guest -> host fast snapshot (unreliable channel when available). */
+export function sendOnlineStateSnapshot(payload) {
+  const ch = (state.online.stateConn && state.online.stateConn.open) ? state.online.stateConn : state.online.conn;
+  sendOn(ch, payload);
+}
+
+/** Keep the in-race online badge in step with who is in the room. */
+function refreshOnlineBadge() {
+  if (!dom.onlineHudBadgeEl || dom.onlineHudBadgeEl.hidden) return;
+  dom.onlineHudBadgeEl.textContent = `🌐 ${state.online.roomCode} • P${onlineSeat() + 1} • ${onlineHumanSeats().length} PLAYERS`;
+}
+
+function roomStatusText() {
+  const n = onlineHumanSeats().length;
+  return `ROOM ${state.online.roomCode} • ${n}/${MAX_RACERS} PLAYERS`;
+}
+
+/** Host: recompute who is in the room from the open guest connections. */
+function refreshRoom() {
+  if (state.online.role !== 'host') return;
+  const open = state.online.guests.filter((g) => g.open);
+  state.online.humanSeats = [0, ...open.map((g) => g.seat)].sort((a, b) => a - b);
+  state.online.seatCars = Object.fromEntries(open.map((g) => [g.seat, g.carIdx]));
+  state.online.connected = open.length > 0;
+  document.body.classList.toggle('online-active', state.online.connected);
+}
+
+/** Host: tell every guest who is in which seat with which car, and refresh locally. */
+export function broadcastRoster() {
+  if (state.online.role !== 'host') return;
+  refreshRoom();
+  sendOnlineMsg({
+    type: 'roster',
+    seats: state.online.humanSeats,
+    cars: state.online.seatCars,
+    hostCar: state.selectedCarIdx,
+  });
+  // Only restyle cars in the lobby: mid-race, a departed player's car keeps its look (the AI drives it)
+  if (state.gameState === 'menu') hooks.assignRivalCarsForEvent?.();
+  refreshOnlineBadge();
+  setOnlineStatus(state.online.connected ? `${roomStatusText()} • READY` : `ROOM ${state.online.roomCode} OPEN — WAITING FOR PLAYERS...`, state.online.connected);
+  hooks.updateStartButtonLabel?.();
+}
+
+/** Guest: adopt the host's roster (validated). */
+function applyRoster(msg) {
+  if (!Array.isArray(msg.seats)) return;
+  const seats = [...new Set(msg.seats.filter((k) => validateIntInRange(k, 0, MAX_RACERS - 1)))];
+  if (!seats.includes(0)) seats.push(0);
+  state.online.humanSeats = seats.sort((a, b) => a - b);
+  const cars = {};
+  if (msg.cars && typeof msg.cars === 'object') {
+    for (const k of seats) {
+      const v = msg.cars[k];
+      if (validateIntInRange(v, 0, CAR_SCHEMES.length - 1)) cars[k] = v;
+    }
+  }
+  state.online.seatCars = cars;
+  if (validateIntInRange(msg.hostCar, 0, CAR_SCHEMES.length - 1)) state.selectedCarIdx = msg.hostCar;
+  // Only restyle cars in the lobby: mid-race, a departed player's car keeps its look (the AI drives it)
+  if (state.gameState === 'menu') hooks.assignRivalCarsForEvent?.();
+  refreshOnlineBadge();
+  setOnlineStatus(`${roomStatusText()} • YOU ARE P${onlineSeat() + 1}`, true);
+  hooks.updateStartButtonLabel?.();
 }
 
 export function sendOnlineLobbyState() {
@@ -104,15 +171,16 @@ export function sendOnlineStartRace(useCarryoverGrid = false) {
     lastFinishOrder: (useCarryoverGrid && Array.isArray(state.lastFinishOrder)) ? [...state.lastFinishOrder] : null,
     courseIdx: state.currentCourseIdx,
     p1CarIdx: state.selectedCarIdx,
-    p2CarIdx: state.selectedCarIdxP2,
+    seats: state.online.humanSeats,
+    cars: state.online.seatCars,
+    hostCar: state.selectedCarIdx,
   });
 }
 
 function handleRemoteHumanFinish(r) {
   if (state.gameState !== 'racing') return;
-  if (r !== state.racers[0] && r !== state.racers[1]) return;
-  const bothDone = Boolean(state.racers[0]?.finished && state.racers[1]?.finished);
-  if (bothDone) {
+  if (!onlineHumanSeats().includes(state.racers.indexOf(r))) return;
+  if (allHumansFinished()) {
     hooks.showFinishScreen?.();
   } else if (state.splitFinishGraceTimer <= 0) {
     state.splitFinishGraceTimer = 10.0;
@@ -247,9 +315,124 @@ function isEventRateLimited(key, minIntervalMs) {
   return false;
 }
 
-export function handleOnlineData(rawMsg) {
+/** Apply a car event (item, special ability, finish) to racer r. Shared by host and guests. */
+function applyRacerEvent(r, msg) {
+  const idx = state.racers.indexOf(r);
+  if (msg.kind === 'powerup') {
+    if (isEventRateLimited(`pu_${idx}`, 1500)) return false;
+    const pDef = POWERUPS.find((p) => p.id === msg.powerId);
+    if (!pDef) return false;
+    r.rouletteTimer = 0;
+    r.heldPowerup = pDef;
+    hooks.activatePowerup?.(r, true);
+    return true;
+  }
+  if (msg.kind === 'ability') {
+    if (isEventRateLimited(`ab_${idx}`, 7500)) return false;
+    if (!r.abilityType) return false;
+    hooks.activateSuperAbility?.(r, true);
+    return true;
+  }
+  if (msg.kind === 'finish') {
+    if (!r.finished) {
+      if (r.totalProgress < TOTAL_LAPS - 0.65) return false;
+      const ft = (typeof msg.finishTime === 'number' && Number.isFinite(msg.finishTime) && msg.finishTime > 1 && msg.finishTime <= 36000)
+        ? Math.min(msg.finishTime, state.raceElapsed + 15)
+        : state.raceElapsed;
+      r.finished = true;
+      r.finishTime = ft;
+    }
+    handleRemoteHumanFinish(r);
+    return true;
+  }
+  return false;
+}
+
+function applyItemBoxEvent(msg) {
+  if (!validateIntInRange(msg.boxIdx, 0, state.itemBoxes.length - 1)) return false;
+  if (isEventRateLimited(`box_${msg.boxIdx}`, 1500)) return false;
+  const box = state.itemBoxes[msg.boxIdx];
+  if (box && box.respawnTimer <= 0) {
+    box.respawnTimer = 4.6;
+    if (box.pivot) box.pivot.visible = false;
+  }
+  return true;
+}
+
+function snapBounds() {
+  return { maxShortcuts: state.shortcutTracks.length, maxJumpDecks: state.courseFeatures.jumpDecks.length };
+}
+
+/**
+ * Entry point for every received message. On the host, `fromGuest` is the sending guest's
+ * record (seat, connection); guests only ever hear from the host.
+ */
+export function handleOnlineData(rawMsg, fromGuest = null) {
   const msg = validateOnlineEnvelope(rawMsg);
   if (!msg) return;
+  if (state.online.role === 'host') {
+    if (fromGuest) handleGuestMessage(msg, fromGuest);
+    return;
+  }
+  handleHostMessage(msg);
+}
+
+// ---- Host side: messages from one guest -------------------------------------------------
+function handleGuestMessage(msg, g) {
+  if (msg.type === 'myCar' || msg.type === 'p2Car') {
+    if (state.gameState !== 'menu') return;
+    if (isEventRateLimited(`car_${g.seat}`, 150)) return;
+    if (!validateIntInRange(msg.carIdx, 0, CAR_SCHEMES.length - 1)) return;
+    g.carIdx = msg.carIdx;
+    broadcastRoster();
+    return;
+  }
+  if (msg.type === 'returnToMenu') return; // a guest leaving the results screen doesn't pull the room
+  if (msg.raceSeq !== state.online.raceSeq) return;
+
+  if (msg.type === 'state') {
+    const snap = msg.car || msg.p2;
+    if (validateRemoteSnapshot(snap, snapBounds())) state.online.remoteTargets[g.seat] = snap;
+    return;
+  }
+
+  if (msg.type === 'event') {
+    if (state.gameState !== 'racing' || state.online.raceSeq <= 0) return;
+    if (msg.kind === 'itemBox') {
+      if (isEventRateLimited(`itemBox_${g.seat}`, 500)) return;
+      if (applyItemBoxEvent(msg)) sendOnlineMsg({ type: 'event', kind: 'itemBox', boxIdx: msg.boxIdx }, { exceptSeat: g.seat });
+      return;
+    }
+    if (!isSenderAuthorizedForRacer('host', msg.racerIdx, { senderSeat: g.seat, maxRacers: state.racers.length })) return;
+    const r = state.racers[msg.racerIdx];
+    if (!r) return;
+    // Relay to the other guests exactly what this guest did
+    if (applyRacerEvent(r, msg)) {
+      sendOnlineMsg({ type: 'event', kind: msg.kind, racerIdx: msg.racerIdx, powerId: msg.powerId, finishTime: msg.finishTime }, { exceptSeat: g.seat });
+    }
+  }
+}
+
+// ---- Guest side: messages from the host ---------------------------------------------------
+function handleHostMessage(msg) {
+  if (msg.type === 'welcome') {
+    if (!validateIntInRange(msg.seat, 1, MAX_RACERS - 1)) return;
+    state.online.seat = msg.seat;
+    state.garageActiveSlot = 1;
+    hooks.assignRivalCarsForEvent?.();
+    hooks.updateStartButtonLabel?.();
+    return;
+  }
+  if (msg.type === 'roomFull' || msg.type === 'raceInProgress') {
+    leaveOnlineRoom(true);
+    setOnlineStatus(msg.type === 'roomFull' ? `ROOM FULL (${MAX_RACERS}/${MAX_RACERS})` : 'RACE IN PROGRESS — TRY AGAIN SOON', false);
+    return;
+  }
+  if (msg.type === 'roster') {
+    if (isEventRateLimited('roster', 50)) return;
+    applyRoster(msg);
+    return;
+  }
 
   if (msg.type === 'lobbyState' && state.online.role === 'guest') {
     if (state.gameState !== 'menu') return;
@@ -281,17 +464,6 @@ export function handleOnlineData(rawMsg) {
     return;
   }
 
-  if (msg.type === 'p2Car' && state.online.role === 'host') {
-    if (state.gameState !== 'menu') return;
-    if (isEventRateLimited('p2Car', 150)) return;
-    if (validateIntInRange(msg.carIdx, 0, CAR_SCHEMES.length - 1) && msg.carIdx !== state.selectedCarIdxP2) {
-      state.selectedCarIdxP2 = msg.carIdx;
-      hooks.applyCarLivery?.(state.racers[1], CAR_SCHEMES[state.selectedCarIdxP2]);
-      hooks.syncP2GarageTabsUI?.();
-    }
-    return;
-  }
-
   if (msg.type === 'startRace' && state.online.role === 'guest') {
     if (!validateIntInRange(msg.courseIdx, 0, COURSES.length - 1)) return;
     if (typeof msg.raceSeq !== 'number' || !Number.isInteger(msg.raceSeq) || msg.raceSeq <= state.online.raceSeq) return;
@@ -303,20 +475,20 @@ export function handleOnlineData(rawMsg) {
       state.gpSession.gpIdx = msg.gpIdx;
       state.selectedGpIdx = msg.gpIdx;
     }
-    if (validateIntInRange(msg.raceIdx, 0, 3)) state.gpSession.raceIdx = msg.raceIdx;
+    if (validateIntInRange(msg.raceIdx, 0, 3)) state.gpSession.raceIdx = msg.raceIdx; // GP race index (4 races per cup)
     if (msg.gpPoints && typeof msg.gpPoints === 'object') {
-      for (const k of ['player', 'rival1', 'rival2', 'rival3']) {
+      for (const k of state.racers.map((r) => r.id)) {
         const v = msg.gpPoints[k];
         if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 500) {
           state.gpSession.points[k] = Math.floor(v);
         }
       }
     }
-    if (Array.isArray(msg.lastFinishOrder) && msg.lastFinishOrder.length === 4) {
-      const validIds = new Set(['player', 'rival1', 'rival2', 'rival3']);
+    if (Array.isArray(msg.lastFinishOrder) && msg.lastFinishOrder.length === state.racers.length) {
+      const validIds = new Set(state.racers.map((r) => r.id));
       if (
         msg.lastFinishOrder.every((id) => validIds.has(id)) &&
-        new Set(msg.lastFinishOrder).size === 4
+        new Set(msg.lastFinishOrder).size === state.racers.length
       ) {
         state.lastFinishOrder = [...msg.lastFinishOrder];
       }
@@ -324,7 +496,7 @@ export function handleOnlineData(rawMsg) {
       state.lastFinishOrder = null;
     }
     if (validateIntInRange(msg.p1CarIdx, 0, CAR_SCHEMES.length - 1)) state.selectedCarIdx = msg.p1CarIdx;
-    if (validateIntInRange(msg.p2CarIdx, 0, CAR_SCHEMES.length - 1)) state.selectedCarIdxP2 = msg.p2CarIdx;
+    applyRoster(msg);
 
     if (msg.courseIdx !== state.currentCourseIdx) hooks.loadCourse?.(msg.courseIdx);
     hooks.assignRivalCarsForEvent?.();
@@ -340,7 +512,7 @@ export function handleOnlineData(rawMsg) {
     if ((state.gameState === 'racing' || state.gameState === 'countdown') && state.online.role !== 'guest') return;
     hooks.openMainMenu?.('map');
     setOnlineStatus(
-      state.online.role === 'guest' ? 'HOST RETURNED TO LOBBY' : 'P2 RETURNED TO LOBBY',
+      'HOST RETURNED TO LOBBY',
       true
     );
     return;
@@ -350,26 +522,24 @@ export function handleOnlineData(rawMsg) {
   if (msg.raceSeq !== state.online.raceSeq) return;
 
   if (msg.type === 'state') {
-    const snapBounds = {
-      maxShortcuts: state.shortcutTracks.length,
-      maxJumpDecks: state.courseFeatures.jumpDecks.length,
-    };
-    if (state.online.role === 'host') {
-      if (validateRemoteSnapshot(msg.p2, snapBounds)) state.online.remoteTargets.rival1 = msg.p2;
-    } else if (state.online.role === 'guest') {
-      if (validateRemoteSnapshot(msg.p1, snapBounds)) state.online.remoteTargets.player = msg.p1;
-      if (validateRemoteSnapshot(msg.ai2, snapBounds)) state.online.remoteTargets.rival2 = msg.ai2;
-      if (validateRemoteSnapshot(msg.ai3, snapBounds)) state.online.remoteTargets.rival3 = msg.ai3;
-      if (
-        typeof msg.raceElapsed === 'number' &&
-        Number.isFinite(msg.raceElapsed) &&
-        msg.raceElapsed >= 0 &&
-        msg.raceElapsed <= 36000
-      ) {
-        const delta = Math.abs(state.raceElapsed - msg.raceElapsed);
-        if (delta > 0.15 && delta <= 30) {
-          state.raceElapsed = THREE.MathUtils.lerp(state.raceElapsed, msg.raceElapsed, 0.35);
-        }
+    const mySeat = onlineSeat();
+    if (Array.isArray(msg.cars)) {
+      for (const entry of msg.cars) {
+        if (!Array.isArray(entry) || entry.length !== 2) continue;
+        const [idx, snap] = entry;
+        if (!validateIntInRange(idx, 0, state.racers.length - 1) || idx === mySeat) continue;
+        if (validateRemoteSnapshot(snap, snapBounds())) state.online.remoteTargets[idx] = snap;
+      }
+    }
+    if (
+      typeof msg.raceElapsed === 'number' &&
+      Number.isFinite(msg.raceElapsed) &&
+      msg.raceElapsed >= 0 &&
+      msg.raceElapsed <= 36000
+    ) {
+      const delta = Math.abs(state.raceElapsed - msg.raceElapsed);
+      if (delta > 0.15 && delta <= 30) {
+        state.raceElapsed = THREE.MathUtils.lerp(state.raceElapsed, msg.raceElapsed, 0.35);
       }
     }
     return;
@@ -377,44 +547,14 @@ export function handleOnlineData(rawMsg) {
 
   if (msg.type === 'event') {
     if (state.gameState !== 'racing' || state.online.raceSeq <= 0) return;
-    const kind = msg.kind;
-    if (kind === 'itemBox') {
-      if (!validateIntInRange(msg.boxIdx, 0, state.itemBoxes.length - 1)) return;
-      if (isEventRateLimited('itemBox_any', 500) || isEventRateLimited(`box_${msg.boxIdx}`, 1500)) return;
-      const box = state.itemBoxes[msg.boxIdx];
-      if (box && box.respawnTimer <= 0) {
-        box.respawnTimer = 4.6;
-        if (box.pivot) box.pivot.visible = false;
-      }
+    if (msg.kind === 'itemBox') {
+      if (isEventRateLimited('itemBox_any', 150)) return;
+      applyItemBoxEvent(msg);
       return;
     }
-
-    if (!isSenderAuthorizedForRacer(state.online.role, msg.racerIdx)) return;
+    if (!isSenderAuthorizedForRacer('guest', msg.racerIdx, { mySeat: onlineSeat(), maxRacers: state.racers.length })) return;
     const r = state.racers[msg.racerIdx];
-    if (!r) return;
-
-    if (kind === 'powerup') {
-      if (isEventRateLimited(`pu_${msg.racerIdx}`, 1500)) return;
-      const pDef = POWERUPS.find((p) => p.id === msg.powerId);
-      if (!pDef) return;
-      r.rouletteTimer = 0;
-      r.heldPowerup = pDef;
-      hooks.activatePowerup?.(r, true);
-    } else if (kind === 'ability') {
-      if (isEventRateLimited(`ab_${msg.racerIdx}`, 7500)) return;
-      if (!r.abilityType) return;
-      hooks.activateSuperAbility?.(r, true);
-    } else if (kind === 'finish') {
-      if (!r.finished) {
-        if (r.totalProgress < TOTAL_LAPS - 0.65) return;
-        const ft = (typeof msg.finishTime === 'number' && Number.isFinite(msg.finishTime) && msg.finishTime > 1 && msg.finishTime <= 36000)
-          ? Math.min(msg.finishTime, state.raceElapsed + 15)
-          : state.raceElapsed;
-        r.finished = true;
-        r.finishTime = ft;
-      }
-      handleRemoteHumanFinish(r);
-    }
+    if (r) applyRacerEvent(r, msg);
   }
 }
 
@@ -434,6 +574,16 @@ export function leaveOnlineRoom(silent = false) {
   const prevConn = state.online.conn;
   const prevStateConn = state.online.stateConn;
   const prevPeer = state.online.peer;
+  const prevGuests = state.online.guests || [];
+  state.online.guests = [];
+  state.online.seat = 0;
+  state.online.humanSeats = [0];
+  state.online.seatCars = {};
+  for (const g of prevGuests) {
+    g.open = false;
+    try { if (g.stateConn) g.stateConn.close(); } catch { /* already closed */ }
+    try { if (g.conn) g.conn.close(); } catch { /* already closed */ }
+  }
   state.online.conn = null;
   state.online.stateConn = null;
   state.online.peer = null;
@@ -469,24 +619,15 @@ function wireControlConn(conn, role) {
     state.online.connected = true;
     document.body.classList.add('online-active');
     if (dom.btnOnlineLeaveEl) dom.btnOnlineLeaveEl.hidden = false;
-    setOnlineStatus(
-      role === 'host'
-        ? `P2 JOINED ROOM ${state.online.roomCode}! READY TO RACE`
-        : `CONNECTED TO ROOM ${state.online.roomCode}! PICK YOUR CAR`,
-      true
-    );
+    setOnlineStatus(`CONNECTED TO ROOM ${state.online.roomCode}! PICK YOUR CAR`, true);
     sound.init();
     sound.playTone(784, 0.14, 'triangle', 0.12);
-    if (role === 'host') {
-      sendOnlineLobbyState();
-    } else {
-      // Open unreliable fast 'state' channel ONLY after reliable 'ctrl' is open (eliminates handshake race!)
-      if (state.online.peer && !state.online.stateConn) {
-        const sc = state.online.peer.connect(PEER_PREFIX + state.online.roomCode, { label: 'state', reliable: false });
-        wireStateConn(sc);
-      }
-      sendOnlineMsg({ type: 'p2Car', carIdx: state.selectedCarIdxP2 });
+    // Open unreliable fast 'state' channel ONLY after reliable 'ctrl' is open (eliminates handshake race!)
+    if (state.online.peer && !state.online.stateConn) {
+      const sc = state.online.peer.connect(PEER_PREFIX + state.online.roomCode, { label: 'state', reliable: false });
+      wireStateConn(sc);
     }
+    sendOnlineMsg({ type: 'myCar', carIdx: state.selectedCarIdxP2 });
     hooks.updateStartButtonLabel?.();
     hooks.syncP2GarageTabsUI?.();
     updatePowerupHUD();
@@ -513,12 +654,13 @@ function wireControlConn(conn, role) {
 
     if (state.gameState === 'racing' || state.gameState === 'countdown') {
       if (prevRole === 'guest') {
-        // Keep Guest racing their own car (racers[1]) seamlessly in 1P solo fallback!
-        state.localSoloRacerIdx = 1;
+        // Keep the guest racing their own car seamlessly in 1P solo fallback
+        const mySeat = onlineSeat();
+        state.localSoloRacerIdx = mySeat;
         setCaption('CONNECTION LOST', 'HOST DISCONNECTED — CONTINUING SOLO!', 4.0);
         leaveOnlineRoom(true);
         setMultiplayerMode('1p');
-        if (state.racers[1]?.finished) hooks.showFinishScreen?.();
+        if (state.racers[mySeat]?.finished) hooks.showFinishScreen?.();
       } else {
         setCaption('P2 DISCONNECTED', 'AI TOOK OVER P2 CAR!', 4.0);
         leaveOnlineRoom(true);
@@ -547,6 +689,51 @@ function wireControlConn(conn, role) {
     if (state.online.conn !== conn) return;
     setOnlineStatus('CONNECTION ERROR — RETRY', false);
   });
+}
+
+function wireGuestOnHost(g) {
+  const conn = g.conn;
+  conn.on('open', () => {
+    if (!state.online.guests.includes(g)) return;
+    g.open = true;
+    sendOn(conn, { type: 'welcome', seat: g.seat });
+    sendOnlineLobbyState();
+    broadcastRoster();
+    if (dom.btnOnlineLeaveEl) dom.btnOnlineLeaveEl.hidden = false;
+    sound.init();
+    sound.playTone(784, 0.14, 'triangle', 0.12);
+    updatePowerupHUD();
+  });
+  conn.on('data', (data) => {
+    if (!g.open) return;
+    handleOnlineData(data, g);
+  });
+  conn.on('close', () => removeGuest(g));
+  conn.on('error', () => removeGuest(g));
+}
+
+/** Host: a guest left. Their car is handed to the AI so the race carries on. */
+function removeGuest(g) {
+  if (!state.online.guests.includes(g)) return;
+  const wasOpen = g.open;
+  g.open = false;
+  state.online.guests = state.online.guests.filter((x) => x !== g);
+  try { if (g.stateConn) g.stateConn.close(); } catch { /* already closed */ }
+  delete state.online.remoteTargets[g.seat];
+  const car = state.racers[g.seat];
+  if (wasOpen && (state.gameState === 'racing' || state.gameState === 'countdown')) {
+    setCaption(`P${g.seat + 1} LEFT`, 'AI TOOK OVER THEIR CAR', 3.0);
+  }
+  broadcastRoster();
+  if (state.gameState === 'racing' && car && allHumansFinished()) hooks.showFinishScreen?.();
+  if (!state.online.connected) {
+    if (dom.onlineHudBadgeEl) dom.onlineHudBadgeEl.hidden = true;
+    if (state.gameState === 'finished') {
+      if (dom.btnNextCourseEl) dom.btnNextCourseEl.disabled = false;
+      const playAgainBtn = document.getElementById('btn-play-again');
+      if (playAgainBtn) playAgainBtn.disabled = false;
+    }
+  }
 }
 
 function wireStateConn(conn) {
@@ -582,32 +769,46 @@ export function hostOnlineRoom(retryCount = 0) {
 
   peer.on('open', () => {
     if (state.online.peer !== peer) return;
-    setOnlineStatus(`ROOM ${code} OPEN — WAITING FOR P2...`, false);
+    setOnlineStatus(`ROOM ${code} OPEN — WAITING FOR PLAYERS...`, false);
     hooks.updateStartButtonLabel?.();
   });
 
   peer.on('connection', (incoming) => {
     if (state.online.peer !== peer) { incoming.close(); return; }
     if (incoming.label === 'state') {
-      // Only accept 'state' channel from the authenticated connected peer!
-      if (state.online.stateConn || !state.online.conn || incoming.peer !== state.online.conn.peer) {
-        incoming.close();
-        return;
-      }
-      wireStateConn(incoming);
+      // Only accept a 'state' channel from a guest whose control channel is already open
+      const g = state.online.guests.find((x) => x.open && x.conn.peer === incoming.peer && !x.stateConn);
+      if (!g) { incoming.close(); return; }
+      g.stateConn = incoming;
+      incoming.on('data', (data) => {
+        if (g.stateConn !== incoming || !data || data.type !== 'state') return;
+        handleOnlineData(data, g);
+      });
+      incoming.on('close', () => { if (g.stateConn === incoming) g.stateConn = null; });
+      incoming.on('error', () => { if (g.stateConn === incoming) g.stateConn = null; });
       return;
     }
-    if (state.online.conn) {
-      incoming.close();
+    const taken = new Set(state.online.guests.map((x) => x.seat));
+    let seat = -1;
+    for (let k = 1; k < MAX_RACERS; k++) {
+      if (!taken.has(k)) { seat = k; break; }
+    }
+    if (seat < 0 || state.gameState !== 'menu') {
+      // Room full, or a race is running: say why, then hang up
+      incoming.on('open', () => {
+        try { incoming.send({ v: PROTOCOL_VERSION, type: seat < 0 ? 'roomFull' : 'raceInProgress' }); } catch { /* closed */ }
+        setTimeout(() => { try { incoming.close(); } catch { /* closed */ } }, 400);
+      });
       return;
     }
-    wireControlConn(incoming, 'host');
-    // Release stalled incoming ctrl handshake after 12s so Host isn't permanently locked out
-    state.online.connectTimeoutId = setTimeout(() => {
-      if (state.online.conn === incoming && !state.online.connected) {
-        state.online.conn = null;
+    const g = { conn: incoming, stateConn: null, seat, carIdx: seat % CAR_SCHEMES.length, peerId: incoming.peer, open: false };
+    state.online.guests.push(g);
+    wireGuestOnHost(g);
+    // Release a stalled handshake after 12s so its seat frees up
+    setTimeout(() => {
+      if (!g.open && state.online.guests.includes(g)) {
+        state.online.guests = state.online.guests.filter((x) => x !== g);
         try { incoming.close(); } catch { /* already closed */ }
-        setOnlineStatus(`ROOM ${code} OPEN — WAITING FOR P2...`, false);
       }
     }, 12000);
   });
@@ -715,18 +916,18 @@ export function tickOnlineNetworkSend(dt) {
   state.online.sendAccum = 0;
 
   if (state.online.role === 'host') {
-    sendOnlineStateSnapshot({
-      type: 'state',
-      raceElapsed: +state.raceElapsed.toFixed(3),
-      p1: packRacerState(state.racers[0]),
-      ai2: packRacerState(state.racers[2]),
-      ai3: packRacerState(state.racers[3]),
-    });
+    // Pack every car once, then send each guest every car except their own
+    const packed = state.racers.map((r) => packRacerState(r));
+    const raceElapsed = +state.raceElapsed.toFixed(3);
+    for (const g of state.online.guests) {
+      if (!g.open) continue;
+      const cars = [];
+      for (let i = 0; i < packed.length; i++) if (i !== g.seat) cars.push([i, packed[i]]);
+      const ch = (g.stateConn && g.stateConn.open) ? g.stateConn : g.conn;
+      sendOn(ch, { type: 'state', raceElapsed, cars });
+    }
   } else if (state.online.role === 'guest') {
-    sendOnlineStateSnapshot({
-      type: 'state',
-      p2: packRacerState(state.racers[1]),
-    });
+    sendOnlineStateSnapshot({ type: 'state', car: packRacerState(state.racers[onlineSeat()]) });
   }
 }
 
