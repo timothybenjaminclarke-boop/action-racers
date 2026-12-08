@@ -172,7 +172,7 @@ export const COURSES = [
     // startU, runs at `speed` m/s to the tunnel at endU. Beam sits above lat `beamLat`.
     monorail: {
       startU: 0.0104,
-      endU: 0.1432,
+      endU: 0.1431,
       beamLat: -8.5,
       height: 11,          // beam bottom ~8.5 m, portals ~9.5 m: clear of the ~6-7 m chase camera
       laneHalfW: 5,
@@ -186,32 +186,32 @@ export const COURSES = [
       new THREE.Vector3(-110, 16, 260),
       new THREE.Vector3(-90, 16, -60),
       new THREE.Vector3(-20, 18, -260),
-      new THREE.Vector3(80, 19, -300),
-      new THREE.Vector3(140, 20, -380),
-      new THREE.Vector3(250, 21, -340),
-      new THREE.Vector3(340, 22, -390),
-      new THREE.Vector3(430, 21, -260),
-      new THREE.Vector3(350, 20, -130),
-      new THREE.Vector3(430, 20, -20),
-      new THREE.Vector3(350, 20, 90),
-      new THREE.Vector3(420, 20, 200),
-      new THREE.Vector3(370, 22, 320),
+      new THREE.Vector3(80, 22, -300),
+      new THREE.Vector3(140, 28, -380),
+      new THREE.Vector3(250, 34, -340),
+      new THREE.Vector3(340, 38, -390),
+      new THREE.Vector3(430, 36, -260),
+      new THREE.Vector3(350, 30, -130),
+      new THREE.Vector3(430, 22, -20),
+      new THREE.Vector3(350, 15, 90),
+      new THREE.Vector3(420, 13, 200),
+      new THREE.Vector3(370, 16, 320),
       new THREE.Vector3(390, 22, 440),
-      new THREE.Vector3(270, 24, 480),
-      new THREE.Vector3(180, 23, 420),
+      new THREE.Vector3(270, 26, 480),
+      new THREE.Vector3(180, 24, 420),
       new THREE.Vector3(60, 20, 480),
-      new THREE.Vector3(-30, 19, 430),
+      new THREE.Vector3(-30, 18, 430),
       new THREE.Vector3(-120, 17, 370)
     ],
     boostPads: [
-      { u: 0.1993, lat: 0 },
-      { u: 0.3245, lat: 4 },
+      { u: 0.1992, lat: 0 },
+      { u: 0.3242, lat: 4 },
       { u: 0.5586, lat: 0 },
-      { u: 0.6138, lat: -4 },
-      { u: 0.781, lat: 3 },
+      { u: 0.6139, lat: -4 },
+      { u: 0.7811, lat: 3 },
       { u: 0.8982, lat: 0 }
     ],
-    itemRows: [0.1648, 0.2686, 0.4617, 0.6688, 0.8511, 0.9563]
+    itemRows: [0.1647, 0.2684, 0.4619, 0.6689, 0.8512, 0.9563]
   },
   {
     id: 'skyscraper',
@@ -812,17 +812,17 @@ export const COURSES = [
     fogDensity: 0.00085,
     abyssColor: 0x06232e,
     splits: [
-      { start: 0.5629, end: 0.6401, maxGap: 6.0, extraOut: 12.0, leftElev: 5.5, rightElev: -3.5 }
+      { start: 0.5628, end: 0.6401, maxGap: 6.0, extraOut: 12.0, leftElev: 5.5, rightElev: -3.5 }
     ],
     openDropZones: [],
     // Timed bascule bridge over the canal on the LEFT fork of split 0 (times in seconds of race clock)
     drawbridge: {
       splitIdx: 0,
-      funnelStartU: 0.5414,
-      armU: 0.5569,
-      gateEndU: 0.5809,     // keep guiding until the forks have fully separated
-      gapU: 0.6015,
-      gapHalfU: 0.0073,
+      funnelStartU: 0.5412,
+      armU: 0.5568,
+      gateEndU: 0.5808,     // keep guiding until the forks have fully separated
+      gapU: 0.6014,
+      gapHalfU: 0.0074,
       period: 16,
       warnAt: 7.0,
       armDownAt: 8.0,
@@ -842,13 +842,13 @@ export const COURSES = [
       new THREE.Vector3(210, 24, -450),
       new THREE.Vector3(310, 25, -510),
       new THREE.Vector3(395, 26, -465),
-      new THREE.Vector3(480, 26, -495),
-      new THREE.Vector3(580, 24, -340),
-      new THREE.Vector3(610, 22, -140),
-      new THREE.Vector3(510, 20, 30),
-      new THREE.Vector3(320, 18, 70),
-      new THREE.Vector3(150, 16, 120),
-      new THREE.Vector3(170, 18, 300),
+      new THREE.Vector3(480, 27, -495),
+      new THREE.Vector3(580, 31, -340),
+      new THREE.Vector3(610, 36, -140),
+      new THREE.Vector3(510, 40, 30),
+      new THREE.Vector3(320, 40, 70),
+      new THREE.Vector3(150, 37, 120),
+      new THREE.Vector3(170, 25, 300),
       new THREE.Vector3(270, 18, 390),
       new THREE.Vector3(210, 19, 480),
       new THREE.Vector3(110, 18, 450),
@@ -859,14 +859,14 @@ export const COURSES = [
     ],
     boostPads: [
       { u: 0.0515, lat: 0 },
-      { u: 0.2421, lat: -4.0 },
-      { u: 0.4049, lat: 4.0 },
-      { u: 0.586, lat: -16 },   // High bridge road reward (before the leaves)
-      { u: 0.6204, lat: -16 },   // High bridge road reward (after the leaves)
-      { u: 0.7282, lat: 0 },
+      { u: 0.242, lat: -4.0 },
+      { u: 0.4048, lat: 4.0 },
+      { u: 0.5859, lat: -16 },   // High bridge road reward (before the leaves)
+      { u: 0.6203, lat: -16 },   // High bridge road reward (after the leaves)
+      { u: 0.7283, lat: 0 },
       { u: 0.938, lat: 0 }
     ],
-    itemRows: [0.0685, 0.274, 0.4472, 0.5242, 0.6965, 0.8946]
+    itemRows: [0.0685, 0.2739, 0.447, 0.524, 0.6967, 0.8946]
   },
   {
     id: 'blackhole',
