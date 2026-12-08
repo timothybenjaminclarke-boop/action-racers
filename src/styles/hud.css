@@ -1327,3 +1327,73 @@ body.online-active #hud:not(.split-mode) .lap-panel {
 /* Mechanic chip: solid backing + cream label so it reads over busy space skies */
 .track-mech-pill { background: #0b1230; }
 .track-mech-row { color: var(--cream); }
+
+/* =========================================================================
+   PRE-RACE FLYOVER: letterbox bars + comic title card, skip hint
+   ========================================================================= */
+.flyover-card { position: fixed; inset: 0; z-index: 30; pointer-events: none; }
+.fly-bar { position: absolute; left: 0; right: 0; height: 9vh; background: #05070f; }
+.fly-bar-top { top: 0; }
+.fly-bar-bottom { bottom: 0; }
+.fly-title-block {
+  position: absolute;
+  left: 4vw;
+  bottom: calc(9vh + 24px);
+  max-width: min(640px, 80vw);
+  padding: 12px 22px 14px;
+  background: var(--yellow);
+  color: var(--ink);
+  border: 5px solid var(--ink);
+  box-shadow: 9px 9px 0 var(--ink);
+  transform: skewX(-6deg);
+}
+.fly-issue {
+  display: inline-block;
+  padding: 2px 10px;
+  margin-bottom: 4px;
+  background: var(--crimson);
+  color: var(--cream);
+  border: 3px solid var(--ink);
+  font-family: var(--font-comic);
+  font-size: 0.9rem;
+  letter-spacing: 0.08em;
+}
+.fly-title {
+  font-family: var(--font-comic);
+  font-size: clamp(2rem, 5.2vw, 3.6rem);
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--crimson);
+  -webkit-text-stroke: 2px var(--ink);
+  text-shadow: 4px 4px 0 var(--ink);
+}
+.fly-mech { margin-top: 6px; font-weight: 900; font-size: 0.95rem; letter-spacing: 0.05em; }
+.fly-gp { margin-top: 2px; font-weight: 800; font-size: 0.82rem; opacity: 0.8; }
+.fly-gp:empty { display: none; }
+.fly-skip {
+  position: absolute;
+  right: 3vw;
+  bottom: calc(9vh - 34px);
+  font-family: var(--font-comic);
+  font-size: 0.95rem;
+  letter-spacing: 0.08em;
+  color: var(--cream);
+}
+.fly-cut { position: absolute; inset: 0; background: #fff; opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .flyover-card.entering .fly-title-block { animation: fly-card-in 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+  .flyover-card.entering .fly-bar-top { animation: fly-bar-top-in 0.35s ease-out both; }
+  .flyover-card.entering .fly-bar-bottom { animation: fly-bar-bottom-in 0.35s ease-out both; }
+  .flyover-card.entering .fly-skip { animation: fly-skip-blink 1.2s ease-in-out infinite; }
+  .flyover-card.leaving { animation: fly-out 0.25s ease-in both; }
+  .flyover-card.cut .fly-cut { animation: fly-cut-flash 0.22s ease-out; }
+}
+@keyframes fly-card-in { from { transform: translateX(-60vw) skewX(-6deg); } to { transform: skewX(-6deg); } }
+@keyframes fly-bar-top-in { from { transform: translateY(-100%); } to { transform: none; } }
+@keyframes fly-bar-bottom-in { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes fly-skip-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+@keyframes fly-out { to { opacity: 0; } }
+@keyframes fly-cut-flash { from { opacity: 0.55; } to { opacity: 0; } }
+/* Race HUD stays hidden while the flyover plays */
+#hud.flyover-hud { visibility: hidden; }

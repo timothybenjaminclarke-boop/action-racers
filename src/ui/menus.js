@@ -40,6 +40,7 @@ import {
   updatePowerupHUD,
 } from './hud.js';
 import { sendOnlineMsg, sendOnlineLobbyState } from '../net/onlineMultiplayer.js';
+import { cancelFlyover } from '../story/flyover.js';
 import { DRIVE_CLASSES, ABILITY_VERBS, LEAGUE_SLOTS, pipsFromStats, starsForTier } from '../utils/carClass.js';
 
 let hooks = {};
@@ -593,6 +594,8 @@ export function setMenuStep(step, preferredTierTab = null) {
 }
 
 export function openMainMenu(step = 'map', preferredTierTab = null) {
+  cancelFlyover();
+  dom.hudEl?.classList.remove('flyover-hud');
   const wasIntro = Boolean(state.isIntroMode || state.currentCourse?.isIntro);
   state.gameState = 'menu';
   state.isIntroMode = false;

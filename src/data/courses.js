@@ -455,6 +455,7 @@ export const COURSES = [
     // ring that lands exactly on the beat; hit a pad on the beat for a bigger boost and chain
     // on-beat pads down the midway for combos. Off-beat pads still give a normal boost.
     id: 'carnival',
+    flyoverShots: [{ kind: 'chase', u: 0.03 }, { kind: 'side', u: 0.69, side: 1 }], // pre-race flyover signature shots
     issueNum: 7,
     coverTitle: 'MIDNIGHT CARNIVAL',
     coverSub: 'BEAT-SYNC BOOSTS',
@@ -522,6 +523,7 @@ export const COURSES = [
     // rides a smooth arc up into the air (tethered to the road, so you can never fly off it) and
     // back down; steer through the floating gold rings on the way for nitro.
     id: 'canyon',
+    flyoverShots: [{ kind: 'chase', u: 0.115 }, { kind: 'side', u: 0.262, side: -1 }], // pre-race flyover signature shots
     issueNum: 8,
     coverTitle: 'UPDRAFT CANYON',
     coverSub: 'THERMAL GLIDES',
@@ -726,6 +728,7 @@ export const COURSES = [
     // charge faster and slide further. Lap 3: dawn, and the drying puddles become boost strips.
     // Puddle effects follow each car's own lap, so racers on different laps are treated fairly.
     id: 'storm',
+    flyoverShots: [{ kind: 'side', u: 0.31, side: -1 }, { kind: 'chase', u: 0.41 }], // pre-race flyover signature shots
     issueNum: 11,
     coverTitle: 'STORM COAST',
     coverSub: 'WEATHER EVERY LAP',
