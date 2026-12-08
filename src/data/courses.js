@@ -172,7 +172,7 @@ export const COURSES = [
     // startU, runs at `speed` m/s to the tunnel at endU. Beam sits above lat `beamLat`.
     monorail: {
       startU: 0.0104,
-      endU: 0.1432,
+      endU: 0.1431,
       beamLat: -8.5,
       height: 11,          // beam bottom ~8.5 m, portals ~9.5 m: clear of the ~6-7 m chase camera
       laneHalfW: 5,
@@ -186,32 +186,32 @@ export const COURSES = [
       new THREE.Vector3(-110, 16, 260),
       new THREE.Vector3(-90, 16, -60),
       new THREE.Vector3(-20, 18, -260),
-      new THREE.Vector3(80, 19, -300),
-      new THREE.Vector3(140, 20, -380),
-      new THREE.Vector3(250, 21, -340),
-      new THREE.Vector3(340, 22, -390),
-      new THREE.Vector3(430, 21, -260),
-      new THREE.Vector3(350, 20, -130),
-      new THREE.Vector3(430, 20, -20),
-      new THREE.Vector3(350, 20, 90),
-      new THREE.Vector3(420, 20, 200),
-      new THREE.Vector3(370, 22, 320),
+      new THREE.Vector3(80, 22, -300),
+      new THREE.Vector3(140, 28, -380),
+      new THREE.Vector3(250, 34, -340),
+      new THREE.Vector3(340, 38, -390),
+      new THREE.Vector3(430, 36, -260),
+      new THREE.Vector3(350, 30, -130),
+      new THREE.Vector3(430, 22, -20),
+      new THREE.Vector3(350, 15, 90),
+      new THREE.Vector3(420, 13, 200),
+      new THREE.Vector3(370, 16, 320),
       new THREE.Vector3(390, 22, 440),
-      new THREE.Vector3(270, 24, 480),
-      new THREE.Vector3(180, 23, 420),
+      new THREE.Vector3(270, 26, 480),
+      new THREE.Vector3(180, 24, 420),
       new THREE.Vector3(60, 20, 480),
-      new THREE.Vector3(-30, 19, 430),
+      new THREE.Vector3(-30, 18, 430),
       new THREE.Vector3(-120, 17, 370)
     ],
     boostPads: [
-      { u: 0.1993, lat: 0 },
-      { u: 0.3245, lat: 4 },
+      { u: 0.1992, lat: 0 },
+      { u: 0.3242, lat: 4 },
       { u: 0.5586, lat: 0 },
-      { u: 0.6138, lat: -4 },
-      { u: 0.781, lat: 3 },
+      { u: 0.6139, lat: -4 },
+      { u: 0.7811, lat: 3 },
       { u: 0.8982, lat: 0 }
     ],
-    itemRows: [0.1648, 0.2686, 0.4617, 0.6688, 0.8511, 0.9563]
+    itemRows: [0.1647, 0.2684, 0.4619, 0.6689, 0.8512, 0.9563]
   },
   {
     id: 'skyscraper',
@@ -472,10 +472,14 @@ export const COURSES = [
     openDropZones: [],
     // Beat grid from the shared race clock (130 BPM). The carnival music is scheduled on this clock.
     beat: { bpm: 130, windowSec: 0.1, comboGapSec: 1.6 },
-    infieldCenter: [179, 85],
+    infieldCenter: [178, 85],
     controlPoints: [
       new THREE.Vector3(0, 16, 253),
-      new THREE.Vector3(0, 16, -69),
+      new THREE.Vector3(0, 16, 190),
+      new THREE.Vector3(0, 20, 130),
+      new THREE.Vector3(0, 16, 70),
+      new THREE.Vector3(0, 20, 10),
+      new THREE.Vector3(0, 16, -55),
       new THREE.Vector3(46, 17, -253),
       new THREE.Vector3(125, 18, -310),
       new THREE.Vector3(210, 18, -265),
@@ -487,30 +491,30 @@ export const COURSES = [
       new THREE.Vector3(403, 16, 40),
       new THREE.Vector3(300, 16, 60),
       new THREE.Vector3(285, 16, 140),
-      new THREE.Vector3(215, 17, 205),
-      new THREE.Vector3(265, 17, 290),
-      new THREE.Vector3(299, 18, 380),
-      new THREE.Vector3(255, 19, 465),
-      new THREE.Vector3(165, 19, 450),
-      new THREE.Vector3(80, 18, 515),
-      new THREE.Vector3(-20, 18, 500),
-      new THREE.Vector3(-69, 17, 414)
+      new THREE.Vector3(215, 19, 205),
+      new THREE.Vector3(265, 24, 290),
+      new THREE.Vector3(299, 30, 380),
+      new THREE.Vector3(255, 31, 465),
+      new THREE.Vector3(165, 26, 450),
+      new THREE.Vector3(80, 20, 515),
+      new THREE.Vector3(-20, 17, 500),
+      new THREE.Vector3(-69, 16, 414)
     ],
     boostPads: [
       // Midway rhythm chain A (one beat apart at boosted speed)
-      { u: 0.0475, lat: 0 },
-      { u: 0.0612, lat: 0 },
-      { u: 0.0749, lat: 0 },
+      { u: 0.0478, lat: 0 },
+      { u: 0.0617, lat: 0 },
+      { u: 0.0754, lat: 0 },
       // Midway rhythm chain B, on the other lane
-      { u: 0.1091, lat: -6 },
-      { u: 0.1229, lat: -6 },
-      { u: 0.1366, lat: -6 },
-      { u: 0.3273, lat: 3 },
-      { u: 0.4766, lat: -3 },
-      { u: 0.8199, lat: 0 },
-      { u: 0.8656, lat: 4 }
+      { u: 0.1099, lat: -6 },
+      { u: 0.1237, lat: -6 },
+      { u: 0.1375, lat: -6 },
+      { u: 0.3276, lat: 3 },
+      { u: 0.4769, lat: -3 },
+      { u: 0.8204, lat: 0 },
+      { u: 0.866, lat: 4 }
     ],
-    itemRows: [0.0285, 0.1988, 0.3838, 0.585, 0.7278, 0.9339]
+    itemRows: [0.0287, 0.199, 0.3842, 0.5852, 0.728, 0.9344]
   },
   {
     // UPDRAFT CANYON (replaced Themyscira Sky-Arena; original archived in archive/retired-tracks.js)
@@ -536,43 +540,43 @@ export const COURSES = [
     // Thermal columns: enter within halfW of lat at u, ride an arc of spanU (track fraction) peaking
     // at height metres. Rings sit on the arc at the given fractions / lateral offsets.
     thermals: [
-      { u: 0.0355, lat: 0, halfW: 6, spanU: 0.0486, height: 13, rings: [[0.3, 0], [0.5, 6], [0.72, -3]] },
-      { u: 0.2733, lat: -5, halfW: 6, spanU: 0.0601, height: 12, rings: [[0.3, -5], [0.5, 1], [0.72, 5]] },
-      { u: 0.556, lat: 4, halfW: 6, spanU: 0.044, height: 12, rings: [[0.3, 4], [0.5, -2], [0.72, -6]] },
-      { u: 0.7386, lat: 0, halfW: 6, spanU: 0.0409, height: 14, rings: [[0.3, 0], [0.5, -6], [0.72, 2]] }
+      { u: 0.0354, lat: 0, halfW: 6, spanU: 0.0486, height: 13, rings: [[0.3, 0], [0.5, 6], [0.72, -3]] },
+      { u: 0.2731, lat: -5, halfW: 6, spanU: 0.0605, height: 12, rings: [[0.3, -5], [0.5, 1], [0.72, 5]] },
+      { u: 0.5564, lat: 4, halfW: 6, spanU: 0.0439, height: 12, rings: [[0.3, 4], [0.5, -2], [0.72, -6]] },
+      { u: 0.7389, lat: 0, halfW: 6, spanU: 0.0407, height: 14, rings: [[0.3, 0], [0.5, -6], [0.72, 2]] }
     ],
     controlPoints: [
-      new THREE.Vector3(0, 18, 250),
-      new THREE.Vector3(0, 18, -40),
-      new THREE.Vector3(50, 19, -130),
-      new THREE.Vector3(0, 20, -210),
-      new THREE.Vector3(-50, 21, -280),
-      new THREE.Vector3(-190, 26, -380),
-      new THREE.Vector3(-290, 30, -330),
-      new THREE.Vector3(-380, 34, -410),
-      new THREE.Vector3(-500, 34, -300),
+      new THREE.Vector3(0, 46, 250),
+      new THREE.Vector3(0, 46, -40),
+      new THREE.Vector3(50, 40, -130),
+      new THREE.Vector3(0, 33, -210),
+      new THREE.Vector3(-50, 25, -280),
+      new THREE.Vector3(-190, 14, -380),
+      new THREE.Vector3(-290, 10, -330),
+      new THREE.Vector3(-380, 12, -410),
+      new THREE.Vector3(-500, 22, -300),
       new THREE.Vector3(-440, 32, -200),
-      new THREE.Vector3(-520, 30, -110),
-      new THREE.Vector3(-470, 28, -30),
-      new THREE.Vector3(-330, 20, 40),
-      new THREE.Vector3(-260, 20, 190),
-      new THREE.Vector3(-340, 24, 280),
-      new THREE.Vector3(-300, 26, 370),
-      new THREE.Vector3(-190, 30, 480),
-      new THREE.Vector3(-100, 28, 450),
-      new THREE.Vector3(-10, 26, 520),
-      new THREE.Vector3(120, 22, 470),
-      new THREE.Vector3(160, 20, 380),
-      new THREE.Vector3(110, 18, 320)
+      new THREE.Vector3(-520, 40, -110),
+      new THREE.Vector3(-470, 42, -30),
+      new THREE.Vector3(-330, 30, 40),
+      new THREE.Vector3(-260, 17, 190),
+      new THREE.Vector3(-340, 14, 280),
+      new THREE.Vector3(-300, 20, 370),
+      new THREE.Vector3(-190, 32, 480),
+      new THREE.Vector3(-100, 38, 450),
+      new THREE.Vector3(-10, 42, 520),
+      new THREE.Vector3(120, 46, 470),
+      new THREE.Vector3(160, 46, 380),
+      new THREE.Vector3(110, 46, 320)
     ],
     boostPads: [
-      { u: 0.1223, lat: 0 },
+      { u: 0.1227, lat: 0 },
       { u: 0.2161, lat: 4 },
       { u: 0.467, lat: -4 },
-      { u: 0.6538, lat: 0 },
+      { u: 0.6539, lat: 0 },
       { u: 0.8771, lat: 0 }
     ],
-    itemRows: [0.113, 0.2471, 0.4165, 0.6395, 0.8499, 0.9649]
+    itemRows: [0.1132, 0.247, 0.4167, 0.6396, 0.8499, 0.9649]
   },
   {
     id: 'apokolips',
@@ -741,16 +745,16 @@ export const COURSES = [
     // Puddles: centre u / lat, half-length (m) along the road, half-width (m) across it
     puddles: [
       { u: 0.054, lat: -4, halfLen: 9, halfW: 4 },
-      { u: 0.1242, lat: 5, halfLen: 9, halfW: 4 },
-      { u: 0.2152, lat: -3, halfLen: 10, halfW: 4.5 },
-      { u: 0.3074, lat: 4, halfLen: 9, halfW: 4 },
+      { u: 0.1241, lat: 5, halfLen: 9, halfW: 4 },
+      { u: 0.2151, lat: -3, halfLen: 10, halfW: 4.5 },
+      { u: 0.3071, lat: 4, halfLen: 9, halfW: 4 },
       { u: 0.3653, lat: -5, halfLen: 9, halfW: 4 },
-      { u: 0.4665, lat: 3, halfLen: 10, halfW: 4.5 },
-      { u: 0.5232, lat: -4, halfLen: 9, halfW: 4 },
-      { u: 0.5995, lat: 5, halfLen: 9, halfW: 4 },
-      { u: 0.6816, lat: -2, halfLen: 10, halfW: 4.5 },
-      { u: 0.7393, lat: 4, halfLen: 9, halfW: 4 },
-      { u: 0.8284, lat: -5, halfLen: 9, halfW: 4 },
+      { u: 0.4667, lat: 3, halfLen: 10, halfW: 4.5 },
+      { u: 0.5234, lat: -4, halfLen: 9, halfW: 4 },
+      { u: 0.5997, lat: 5, halfLen: 9, halfW: 4 },
+      { u: 0.6818, lat: -2, halfLen: 10, halfW: 4.5 },
+      { u: 0.7395, lat: 4, halfLen: 9, halfW: 4 },
+      { u: 0.8285, lat: -5, halfLen: 9, halfW: 4 },
       { u: 0.9177, lat: 3, halfLen: 10, halfW: 4.5 }
     ],
     controlPoints: [
@@ -758,19 +762,19 @@ export const COURSES = [
       new THREE.Vector3(11, 24, -60),
       new THREE.Vector3(70, 26, -150),
       new THREE.Vector3(30, 28, -225),
-      new THREE.Vector3(99, 30, -300),
-      new THREE.Vector3(200, 34, -320),
-      new THREE.Vector3(275, 36, -400),
-      new THREE.Vector3(380, 40, -330),
-      new THREE.Vector3(455, 38, -190),
-      new THREE.Vector3(400, 36, -90),
-      new THREE.Vector3(460, 34, 10),
-      new THREE.Vector3(410, 32, 120),
-      new THREE.Vector3(455, 31, 230),
-      new THREE.Vector3(396, 33, 341),
-      new THREE.Vector3(300, 36, 420),
-      new THREE.Vector3(242, 37, 500),
-      new THREE.Vector3(140, 35, 460),
+      new THREE.Vector3(99, 32, -300),
+      new THREE.Vector3(200, 39, -320),
+      new THREE.Vector3(275, 46, -400),
+      new THREE.Vector3(380, 53, -330),
+      new THREE.Vector3(455, 52, -190),
+      new THREE.Vector3(400, 45, -90),
+      new THREE.Vector3(460, 37, 10),
+      new THREE.Vector3(410, 30, 120),
+      new THREE.Vector3(455, 25, 230),
+      new THREE.Vector3(396, 25, 341),
+      new THREE.Vector3(300, 28, 420),
+      new THREE.Vector3(242, 31, 500),
+      new THREE.Vector3(140, 33, 460),
       new THREE.Vector3(55, 33, 530),
       new THREE.Vector3(-40, 31, 475),
       new THREE.Vector3(-110, 29, 495),
@@ -780,13 +784,13 @@ export const COURSES = [
     ],
     boostPads: [
       { u: 0.0899, lat: 0 },
-      { u: 0.2665, lat: 0 },
-      { u: 0.4982, lat: 0 },
-      { u: 0.6442, lat: 0 },
-      { u: 0.7954, lat: -2 },
+      { u: 0.2663, lat: 0 },
+      { u: 0.4984, lat: 0 },
+      { u: 0.6444, lat: 0 },
+      { u: 0.7955, lat: -2 },
       { u: 0.9563, lat: 0 }
     ],
-    itemRows: [0.0316, 0.1696, 0.4024, 0.5666, 0.7217, 0.8634]
+    itemRows: [0.0316, 0.1695, 0.4025, 0.5667, 0.7219, 0.8635]
   },
   {
     // CLOCKTOWER HARBOUR (replaced Watchtower Finale; original archived in archive/retired-tracks.js)
@@ -808,17 +812,17 @@ export const COURSES = [
     fogDensity: 0.00085,
     abyssColor: 0x06232e,
     splits: [
-      { start: 0.5629, end: 0.6401, maxGap: 6.0, extraOut: 12.0, leftElev: 5.5, rightElev: -3.5 }
+      { start: 0.5628, end: 0.6401, maxGap: 6.0, extraOut: 12.0, leftElev: 5.5, rightElev: -3.5 }
     ],
     openDropZones: [],
     // Timed bascule bridge over the canal on the LEFT fork of split 0 (times in seconds of race clock)
     drawbridge: {
       splitIdx: 0,
-      funnelStartU: 0.5414,
-      armU: 0.5569,
-      gateEndU: 0.5809,     // keep guiding until the forks have fully separated
-      gapU: 0.6015,
-      gapHalfU: 0.0073,
+      funnelStartU: 0.5412,
+      armU: 0.5568,
+      gateEndU: 0.5808,     // keep guiding until the forks have fully separated
+      gapU: 0.6014,
+      gapHalfU: 0.0074,
       period: 16,
       warnAt: 7.0,
       armDownAt: 8.0,
@@ -838,13 +842,13 @@ export const COURSES = [
       new THREE.Vector3(210, 24, -450),
       new THREE.Vector3(310, 25, -510),
       new THREE.Vector3(395, 26, -465),
-      new THREE.Vector3(480, 26, -495),
-      new THREE.Vector3(580, 24, -340),
-      new THREE.Vector3(610, 22, -140),
-      new THREE.Vector3(510, 20, 30),
-      new THREE.Vector3(320, 18, 70),
-      new THREE.Vector3(150, 16, 120),
-      new THREE.Vector3(170, 18, 300),
+      new THREE.Vector3(480, 27, -495),
+      new THREE.Vector3(580, 31, -340),
+      new THREE.Vector3(610, 36, -140),
+      new THREE.Vector3(510, 40, 30),
+      new THREE.Vector3(320, 40, 70),
+      new THREE.Vector3(150, 37, 120),
+      new THREE.Vector3(170, 25, 300),
       new THREE.Vector3(270, 18, 390),
       new THREE.Vector3(210, 19, 480),
       new THREE.Vector3(110, 18, 450),
@@ -855,14 +859,14 @@ export const COURSES = [
     ],
     boostPads: [
       { u: 0.0515, lat: 0 },
-      { u: 0.2421, lat: -4.0 },
-      { u: 0.4049, lat: 4.0 },
-      { u: 0.586, lat: -16 },   // High bridge road reward (before the leaves)
-      { u: 0.6204, lat: -16 },   // High bridge road reward (after the leaves)
-      { u: 0.7282, lat: 0 },
+      { u: 0.242, lat: -4.0 },
+      { u: 0.4048, lat: 4.0 },
+      { u: 0.5859, lat: -16 },   // High bridge road reward (before the leaves)
+      { u: 0.6203, lat: -16 },   // High bridge road reward (after the leaves)
+      { u: 0.7283, lat: 0 },
       { u: 0.938, lat: 0 }
     ],
-    itemRows: [0.0685, 0.274, 0.4472, 0.5242, 0.6965, 0.8946]
+    itemRows: [0.0685, 0.2739, 0.447, 0.524, 0.6967, 0.8946]
   },
   {
     id: 'blackhole',

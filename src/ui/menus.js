@@ -16,7 +16,6 @@ import {
   saveProgress,
   completeIntroTrack,
   isGpUnlocked,
-  isCarTierUnlocked,
   isCarUnlocked,
   getCarUnlockReason,
   recordCarWin,
@@ -39,6 +38,7 @@ import {
   updatePowerupHUD,
 } from './hud.js';
 import { sendOnlineMsg, sendOnlineLobbyState } from '../net/onlineMultiplayer.js';
+import { DRIVE_CLASSES, ABILITY_VERBS, pipsFromStats, starsForTier } from '../utils/carClass.js';
 
 let hooks = {};
 export function bindMenuHooks(h) {
@@ -308,14 +308,9 @@ export function setRaceMode(mode) {
 }
 
 export function renderCarTierTabs() {
-  const buttons = dom.carTierTabsEl.querySelectorAll('button[data-tier]');
+  const buttons = dom.carTierTabsEl.querySelectorAll('button[data-class]');
   buttons.forEach((btn) => {
-    const t = Number(btn.dataset.tier);
-    const unlocked = isCarTierUnlocked(gateProgress(), t, state.adminMode)
-      && (t < 4 || state.adminMode || state.progress.wonGps.length >= 4);
-    btn.setAttribute('aria-pressed', String(t === state.selectedCarTierTab));
-    btn.classList.toggle('locked', !unlocked);
-    btn.title = unlocked ? '' : (t === 4 ? 'Win all 4 cups to unlock' : `Win the ${(GRAND_PRIXS[t - 1]?.name || 'previous cup').toLowerCase().replace(/\b\w/g, (ch) => ch.toUpperCase())} to unlock`);
+    btn.setAttribute('aria-pressed', String(btn.dataset.class === state.selectedCarClassTab));
   });
 }
 
@@ -358,7 +353,7 @@ export function renderCarPicker() {
   };
 
   CAR_SCHEMES.forEach((scheme, idx) => {
-    if (scheme.tier !== state.selectedCarTierTab) return;
+    if (state.selectedCarClassTab !== 'all' && scheme.driveClass !== state.selectedCarClassTab) return;
     const unlocked = isCarUnlocked(gateProgress(), CAR_SCHEMES, scheme, state.adminMode);
     const won = Boolean(state.progress.wonCars[scheme.id]);
     const btn = document.createElement('button');
@@ -374,8 +369,10 @@ export function renderCarPicker() {
     ];
     const lockTag = '';
     const wonBadge = won ? '<span class="car-won-badge">★ WON</span>' : '';
+    const cls = DRIVE_CLASSES[scheme.driveClass] || DRIVE_CLASSES.allround;
+    const pips = pipsFromStats(scheme.stats);
     const abTag = scheme.abilityType
-      ? `<span class="car-ability-tag">${scheme.abilityIcon || '✦'} ${scheme.abilityName || 'SPECIAL'}${scheme.abilityDesc ? `: ${scheme.abilityDesc}` : ''}</span>`
+      ? `<span class="car-ability-tag">${scheme.abilityIcon || '✦'} Q: ${ABILITY_VERBS[scheme.abilityType] || scheme.abilityName || 'Special'}</span>`
       : '';
 
     btn.innerHTML = `
@@ -385,14 +382,18 @@ export function renderCarPicker() {
         <span style="background:${sw[2]}"></span>
       </span>
       <span class="car-card-name">${scheme.name}${wonBadge}</span>
-      ${scheme.role ? `<span class="car-card-role">${scheme.role}</span>` : ''}
+      <span class="car-card-meta">
+        <span class="car-stars" aria-label="${starsForTier(scheme.tier)} star car">${'★'.repeat(starsForTier(scheme.tier))}</span>
+        <span class="car-class-chip" title="${cls.desc}">${cls.icon} ${cls.label}</span>
+      </span>
+      <span class="car-card-role">${cls.desc}</span>
       ${abTag}
       ${lockTag}
       <span class="stat-rows">
-        <span class="stat-row"><span>SPEED</span><span class="stat-pips">${makePips(scheme.pips.spd)}</span></span>
-        <span class="stat-row"><span>ACCEL</span><span class="stat-pips">${makePips(scheme.pips.acc)}</span></span>
-        <span class="stat-row"><span>HANDLE</span><span class="stat-pips">${makePips(scheme.pips.hnd)}</span></span>
-        <span class="stat-row"><span>DRIFT</span><span class="stat-pips">${makePips(scheme.pips.drf)}</span></span>
+        <span class="stat-row"><span>SPEED</span><span class="stat-pips">${makePips(pips.spd)}</span></span>
+        <span class="stat-row"><span>ACCEL</span><span class="stat-pips">${makePips(pips.acc)}</span></span>
+        <span class="stat-row"><span>HANDLE</span><span class="stat-pips">${makePips(pips.hnd)}</span></span>
+        <span class="stat-row"><span>DRIFT</span><span class="stat-pips">${makePips(pips.drf)}</span></span>
       </span>
     `;
 
@@ -407,6 +408,10 @@ export function renderCarPicker() {
     dom.carPickerEl.appendChild(btn);
   });
 
+  // Keep the chosen car in view now that the list can scroll
+  const chosen = dom.carPickerEl.querySelector('button[aria-pressed="true"]');
+  if (chosen) dom.carPickerEl.scrollTop = Math.max(0, chosen.offsetTop - dom.carPickerEl.offsetTop - 8);
+
   if (prevCarIdx !== undefined) {
     const restore = dom.carPickerEl.querySelector(`button[data-car-idx="${prevCarIdx}"]`);
     if (restore && restore.getAttribute('aria-disabled') !== 'true') restore.focus();
@@ -420,7 +425,6 @@ export function selectPlayerCarScheme(idx, playChime = false, slotOverride = nul
   const slot = slotOverride !== null ? slotOverride : state.garageActiveSlot;
   if (slot === 1) {
     state.selectedCarIdxP2 = idx;
-    if (state.garageActiveSlot === 1) state.selectedCarTierTab = scheme.tier;
     const mineIdx = (state.mpMode === 'online2p' && state.online.role === 'guest') ? Math.max(1, state.online.seat || 1) : 1;
     applyCarLivery(state.racers[mineIdx], scheme, false);
     state.racers[mineIdx].name = `${scheme.name} (P${mineIdx + 1})`;
@@ -429,7 +433,6 @@ export function selectPlayerCarScheme(idx, playChime = false, slotOverride = nul
     }
   } else {
     state.selectedCarIdx = idx;
-    if (state.garageActiveSlot === 0 || slotOverride === 0) state.selectedCarTierTab = scheme.tier;
     applyCarLivery(state.racers[0], scheme, !p2IsHuman);
     if (p2IsHuman) state.racers[0].name = `${scheme.name} (P1)`;
     if (dom.adminCarSelectEl) dom.adminCarSelectEl.value = String(idx);
@@ -520,10 +523,7 @@ export function setMenuStep(step, preferredTierTab = null) {
     state.garageActiveSlot = (state.mpMode === 'online2p' && state.online.role === 'guest') ? 1 : 0;
     assignRivalCarsForEvent();
     positionGarageShowroom();
-    const currentIdx = state.garageActiveSlot === 1 ? state.selectedCarIdxP2 : state.selectedCarIdx;
-    state.selectedCarTierTab = preferredTierTab !== null
-      ? preferredTierTab
-      : (CAR_SCHEMES[currentIdx]?.tier || 0);
+    if (preferredTierTab !== null) state.selectedCarClassTab = 'all';
     renderCarPicker();
     updateStartButtonLabel();
     document.getElementById('car-step-title')?.focus();
