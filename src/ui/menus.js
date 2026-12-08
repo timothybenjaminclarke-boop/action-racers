@@ -72,7 +72,9 @@ export function assignRivalCarsForEvent() {
   if (p2Scheme) takenIds.add(p2Scheme.id);
 
   let pool = CAR_SCHEMES.filter((s) => s.tier === targetTier && !takenIds.has(s.id));
-  if (pool.length < 3) {
+  const startIdxForPool = p2IsHuman ? 2 : 1;
+  if (pool.length < state.racers.length - startIdxForPool) {
+    // Not enough cars in this class for every rival: top up from the rest of the roster (no duplicates)
     const extra = CAR_SCHEMES.filter((s) => !takenIds.has(s.id) && !pool.includes(s));
     pool = pool.concat(extra);
   }
@@ -912,7 +914,7 @@ export function startGrandPrix(gpIdx) {
     active: true,
     gpIdx,
     raceIdx: 0,
-    points: { player: 0, rival1: 0, rival2: 0, rival3: 0 },
+    points: Object.fromEntries(state.racers.map((r) => [r.id, 0])),
   };
   state.sessionTaintedByAdmin = state.adminMode;
   state.lastFinishOrder = null;

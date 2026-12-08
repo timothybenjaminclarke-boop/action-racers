@@ -589,16 +589,17 @@ function resetRace(useCarryoverGrid = false) {
   const finishU = (state.currentCourse && state.currentCourse.finishU) ? state.currentCourse.finishU : 0;
   const isPortalCourse = Boolean(state.currentCourse && state.currentCourse.segments && state.currentCourse.segments.length > 1);
   const wrapU = (v) => ((v % 1) + 1) % 1;
-  const gridOffsets = [-0.006, -0.011, -0.016, -0.021];
-  const gridLats = [-4.2, 4.2, -4.2, 4.2];
+  // Staggered two-wide grid, one slot per car (six cars = three rows)
+  const gridOffsets = state.racers.map((_, k) => -0.006 - 0.005 * k);
+  const gridLats = state.racers.map((_, k) => (k % 2 === 0 ? -4.2 : 4.2));
   const gridSlots = gridOffsets.map((off, idx) => ({
     u: isPortalCourse ? Math.max(0.015, finishU + off) : wrapU(finishU + off),
     lat: gridLats[idx],
     prog: off,
   }));
-  const order = (useCarryoverGrid && Array.isArray(state.lastFinishOrder) && state.lastFinishOrder.length === 4)
+  const order = (useCarryoverGrid && Array.isArray(state.lastFinishOrder) && state.lastFinishOrder.length === state.racers.length)
     ? state.lastFinishOrder
-    : ['player', 'rival1', 'rival2', 'rival3'];
+    : state.racers.map((r) => r.id);
   let playerGridSlot = 1;
   const primary = getLocalPrimaryRacer();
 
@@ -612,7 +613,7 @@ function resetRace(useCarryoverGrid = false) {
     state.intro = createIntroState();
   }
   state.racers.forEach((r) => {
-    const slotIdx = Math.max(0, Math.min(3, order.indexOf(r.id)));
+    const slotIdx = Math.max(0, Math.min(state.racers.length - 1, order.indexOf(r.id)));
     const slot = gridSlots[slotIdx];
     if (r === primary) playerGridSlot = slotIdx + 1;
 
@@ -1517,8 +1518,7 @@ function animate() {
         else updateHumanRacerPhysics(state.racers[0], p1Ctrl, dt);
         if (state.racers[1].finished) updateAIRacer(state.racers[1], dt);
         else updateHumanRacerPhysics(state.racers[1], p2Ctrl, dt);
-        updateAIRacer(state.racers[2], dt);
-        updateAIRacer(state.racers[3], dt);
+        for (let i = 2; i < state.racers.length; i++) updateAIRacer(state.racers[i], dt);
       } else {
         // 1P Solo (or solo Time Trial / solo Intro Track with no AI rivals)
         const primary = getLocalPrimaryRacer();

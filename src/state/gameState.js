@@ -109,7 +109,7 @@ export const state = {
     active: false,
     gpIdx: 0,
     raceIdx: 0,
-    points: { player: 0, rival1: 0, rival2: 0, rival3: 0 },
+    points: { player: 0, rival1: 0, rival2: 0, rival3: 0, rival4: 0, rival5: 0 },
   },
 
   // Multiplayer state

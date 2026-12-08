@@ -265,6 +265,35 @@ export const RACER_DEFS = [
     aiBaseSpeed: 50.0,
     aiLanePref: 0.5,
     aiSkill: 0.89
+  },
+  {
+    id: 'rival4',
+    name: 'AMAZON CHARIOT',
+    isPlayer: false,
+    mapColor: '#76ff03',
+    livery: { ...CAR_SCHEMES[4].livery },
+    stats: { ...CAR_SCHEMES[4].stats },
+    startU: 0.980,
+    startLat: 4.2,
+    aiBaseSpeed: 51.0,
+    aiLanePref: 2.5,
+    aiSkill: 0.9
+  },
+  {
+    id: 'rival5',
+    name: 'LANTERN PRISM',
+    isPlayer: false,
+    mapColor: '#ff6ec7',
+    livery: { ...CAR_SCHEMES[5].livery },
+    stats: { ...CAR_SCHEMES[5].stats },
+    startU: 0.977,
+    startLat: -4.2,
+    aiBaseSpeed: 49.0,
+    aiLanePref: -2.5,
+    aiSkill: 0.86
   }
 ];
+
+// Cars in every race (player(s) + AI). Online rooms seat humans 0..MAX_RACERS-1.
+export const MAX_RACERS = RACER_DEFS.length;
 

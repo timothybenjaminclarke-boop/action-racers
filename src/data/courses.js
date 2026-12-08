@@ -1223,7 +1223,8 @@ export const GRAND_PRIXS = [
     </svg>`
   }
 ];
-export const GP_POINTS_BY_RANK = [10, 6, 3, 1];
+// Six-car races: points for 1st..6th
+export const GP_POINTS_BY_RANK = [10, 7, 5, 3, 2, 1];
 
 // BRIEF INTRO TRACK (First-time player onboarding: Forward -> Steer -> Nitro -> Gift Cubes -> Drift!)
 export const INTRO_COURSE = {
