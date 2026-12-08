@@ -1252,13 +1252,48 @@ export function buildWormholeDecor(course) {
   const cyanMat = new THREE.MeshBasicMaterial({ color: PALETTE.cyan });
   const emeraldMat = new THREE.MeshBasicMaterial({ color: PALETTE.emerald });
   const goldMat = new THREE.MeshBasicMaterial({ color: PALETTE.yellow });
+  // Swirling plasma tunnel wall: diagonal energy streaks on an inside-facing tube that scrolls
+  // past you (replaces the old flat translucent shells that read as purple discs)
+  const plasmaCanvas = document.createElement('canvas');
+  plasmaCanvas.width = 256;
+  plasmaCanvas.height = 256;
+  const pg = plasmaCanvas.getContext('2d');
+  const bgGrad = pg.createLinearGradient(0, 0, 256, 0);
+  bgGrad.addColorStop(0, 'rgba(90,20,150,0.35)');
+  bgGrad.addColorStop(0.5, 'rgba(0,140,170,0.22)');
+  bgGrad.addColorStop(1, 'rgba(90,20,150,0.35)');
+  pg.fillStyle = bgGrad;
+  pg.fillRect(0, 0, 256, 256);
+  pg.globalCompositeOperation = 'lighter';
+  const streakCols = ['255,0,168', '0,229,255', '255,234,0', '180,120,255'];
+  for (let k = 0; k < 26; k++) {
+    const x = rand() * 256;
+    const w = 0.8 + rand() * 2.4;
+    pg.strokeStyle = `rgba(${streakCols[k % streakCols.length]},${0.2 + rand() * 0.4})`;
+    pg.lineWidth = w;
+    pg.beginPath();
+    // Diagonal so the scroll reads as a spiral around you
+    for (let dx = -256; dx <= 256; dx += 256) {
+      pg.moveTo(x + dx, 0);
+      pg.lineTo(x + dx + 256, 256);
+    }
+    pg.stroke();
+  }
+  const plasmaTex = new THREE.CanvasTexture(plasmaCanvas);
+  plasmaTex.colorSpace = THREE.SRGBColorSpace;
+  plasmaTex.wrapS = THREE.RepeatWrapping;
+  plasmaTex.wrapT = THREE.RepeatWrapping;
+  plasmaTex.repeat.set(3, 1);
+  state.courseFeatures.waterTextures.push({ tex: plasmaTex, dir: 1 });
   const tubeWallMat = new THREE.MeshBasicMaterial({
-    color: 0x7b1fa2,
+    map: plasmaTex,
     transparent: true,
-    opacity: 0.13,
-    side: THREE.DoubleSide,
+    opacity: 0.3,
+    side: THREE.BackSide,
+    blending: THREE.AdditiveBlending,
     depthWrite: false
   });
+  const shellSpacing = (state.TRACK_LENGTH / state.TRACK_SAMPLES) * 10;
 
   // Continuous Luminous Wormhole Energy Ribs encircling the corkscrewing track!
   // Dynamically chooses a cavern radius near side-road shortcuts so ZERO ribs ever clip a road or side road!
@@ -1329,9 +1364,9 @@ export function buildWormholeDecor(course) {
     ringG.add(rib);
 
     // Translucent swirling plasma membrane shell inside corkscrew sections!
-    if (!nearSc && i % 20 === 0) {
+    if (!nearSc) {
       const shell = new THREE.Mesh(
-        new THREE.CylinderGeometry(ringR + 0.8, ringR + 0.8, 36, 18, 1, true),
+        new THREE.CylinderGeometry(ringR + 0.8, ringR + 0.8, shellSpacing * 1.08, 24, 1, true),
         tubeWallMat
       );
       shell.rotation.x = Math.PI / 2;
