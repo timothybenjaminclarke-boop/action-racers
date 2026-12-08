@@ -339,6 +339,13 @@ export function syncP2GarageTabsUI() {
 
 export function renderCarPicker() {
   const prevCarIdx = document.activeElement?.dataset?.carIdx;
+  // Never hide the active slot's car behind a stale class filter (e.g. after switching P1/P2)
+  const activeScheme = CAR_SCHEMES[state.garageActiveSlot === 1 ? state.selectedCarIdxP2 : state.selectedCarIdx];
+  if (state.selectedCarClassTab !== 'all' && activeScheme && activeScheme.driveClass !== state.selectedCarClassTab
+    && !state.garageFilterChosen) {
+    state.selectedCarClassTab = 'all';
+  }
+  state.garageFilterChosen = false;
   renderCarTierTabs();
   syncP2GarageTabsUI();
   dom.carPickerEl.innerHTML = '';

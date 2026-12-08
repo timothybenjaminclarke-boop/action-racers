@@ -2,7 +2,7 @@
 // (world-space, wrapped around the camera so it has real parallax as you drive), plus
 // lightning flashes on stormy tracks. One cheap Points draw call per track.
 import * as THREE from 'three';
-import { scene, hemiLight } from '../rendering/scene.js';
+import { scene, hemiLight, P1_ONLY_LAYER, P2_ONLY_LAYER } from '../rendering/scene.js';
 
 // size: point size, box: half-extent around the camera, vel: base velocity, jitter: random
 // velocity spread, colors: palette, flicker: twinkle speed (0 = steady)
@@ -39,23 +39,24 @@ function makeDotTexture() {
 }
 let dotTex = null;
 
+function disposeCloud(cloud) {
+  if (!cloud) return;
+  scene.remove(cloud.points);
+  cloud.points.geometry.dispose();
+  cloud.points.material.dispose();
+}
+
 export function disposeAmbience() {
   if (!current) return;
-  if (current.points) {
-    scene.remove(current.points);
-    current.points.geometry.dispose();
-    current.points.material.dispose();
-  }
+  disposeCloud(current.clouds[0]);
+  disposeCloud(current.clouds[1]);
   if (current.baseHemi !== undefined) hemiLight.intensity = current.baseHemi;
   current = null;
 }
 
-export function buildAmbience(theme, cameraPos) {
-  disposeAmbience();
-  const p = PRESETS[theme];
-  if (!p) return;
-  current = { preset: p, time: 0, nextBolt: 4 + Math.random() * 6, flash: 0, baseHemi: hemiLight.intensity };
-  if (!p.count) return;
+// One cloud per viewport: P1's cloud wraps around P1's camera on the P1-only layer, and in
+// split-screen P2 gets its own cloud on the P2-only layer, so each player sees particles around them
+function makeCloud(p, cameraPos, layer) {
   dotTex = dotTex || makeDotTexture();
   const n = p.count;
   const pos = new Float32Array(n * 3);
@@ -91,36 +92,62 @@ export function buildAmbience(theme, cameraPos) {
   const points = new THREE.Points(geo, mat);
   points.frustumCulled = false;
   points.renderOrder = 11;
+  points.layers.set(layer);
   scene.add(points);
-  Object.assign(current, { points, base, vel, phase });
+  return { points, base, vel, phase };
+}
+
+export function buildAmbience(theme, cameraPos) {
+  disposeAmbience();
+  const p = PRESETS[theme];
+  if (!p) return;
+  current = { preset: p, time: 0, nextBolt: 4 + Math.random() * 6, flash: 0, baseHemi: hemiLight.intensity, clouds: [null, null] };
+  if (p.count) current.clouds[0] = makeCloud(p, cameraPos, P1_ONLY_LAYER);
 }
 
 const wrap = (v, c, h) => c + ((((v - c + h) % (2 * h)) + 2 * h) % (2 * h)) - h;
 
-export function updateAmbience(dt, camera) {
+function updateCloud(cloud, p, dt, cam) {
+  cam.getWorldPosition(_cam);
+  const pos = cloud.points.geometry.attributes.position.array;
+  const col = cloud.points.geometry.attributes.color.array;
+  const { vel, base, phase } = cloud;
+  const [hx, hy, hz] = p.box;
+  const fl = p.flicker || 0;
+  for (let i = 0; i < pos.length / 3; i++) {
+    const k = i * 3;
+    pos[k] = wrap(pos[k] + vel[k] * dt, _cam.x, hx);
+    pos[k + 1] = wrap(pos[k + 1] + vel[k + 1] * dt, _cam.y, hy);
+    pos[k + 2] = wrap(pos[k + 2] + vel[k + 2] * dt, _cam.z, hz);
+    if (fl) {
+      const tw = 0.55 + 0.45 * Math.sin(current.time * fl + phase[i]);
+      col[k] = base[k] * tw; col[k + 1] = base[k + 1] * tw; col[k + 2] = base[k + 2] * tw;
+    }
+  }
+  cloud.points.geometry.attributes.position.needsUpdate = true;
+  if (fl) cloud.points.geometry.attributes.color.needsUpdate = true;
+}
+
+/** End any lightning flash at once (used when pausing, so the frozen frame isn't flash-bright). */
+export function clearAmbienceFlash() {
+  if (!current) return;
+  current.flash = 0;
+  if (current.baseHemi !== undefined) hemiLight.intensity = current.baseHemi;
+}
+
+/** cameraP2 is passed only in local split-screen. */
+export function updateAmbience(dt, camera, cameraP2 = null) {
   if (!current || !camera) return;
   const p = current.preset;
   current.time += dt;
-  camera.getWorldPosition(_cam);
 
-  if (current.points) {
-    const pos = current.points.geometry.attributes.position.array;
-    const col = current.points.geometry.attributes.color.array;
-    const { vel, base, phase } = current;
-    const [hx, hy, hz] = p.box;
-    const fl = p.flicker || 0;
-    for (let i = 0; i < pos.length / 3; i++) {
-      const k = i * 3;
-      pos[k] = wrap(pos[k] + vel[k] * dt, _cam.x, hx);
-      pos[k + 1] = wrap(pos[k + 1] + vel[k + 1] * dt, _cam.y, hy);
-      pos[k + 2] = wrap(pos[k + 2] + vel[k + 2] * dt, _cam.z, hz);
-      if (fl) {
-        const tw = 0.55 + 0.45 * Math.sin(current.time * fl + phase[i]);
-        col[k] = base[k] * tw; col[k + 1] = base[k + 1] * tw; col[k + 2] = base[k + 2] * tw;
-      }
+  if (current.clouds[0]) updateCloud(current.clouds[0], p, dt, camera);
+  if (p.count) {
+    if (cameraP2 && !current.clouds[1]) current.clouds[1] = makeCloud(p, cameraP2.position, P2_ONLY_LAYER);
+    if (current.clouds[1]) {
+      current.clouds[1].points.visible = Boolean(cameraP2);
+      if (cameraP2) updateCloud(current.clouds[1], p, dt, cameraP2);
     }
-    current.points.geometry.attributes.position.needsUpdate = true;
-    if (fl) current.points.geometry.attributes.color.needsUpdate = true;
   }
 
   // Lightning: a double flash every few seconds lights the whole scene for a beat

@@ -1294,6 +1294,7 @@ export function buildWormholeDecor(course) {
     depthWrite: false
   });
   const shellSpacing = (state.TRACK_LENGTH / state.TRACK_SAMPLES) * 10;
+  const WALL_R = 30.8; // one radius for every tunnel-wall piece, so joints line up
 
   // Continuous Luminous Wormhole Energy Ribs encircling the corkscrewing track!
   // Dynamically chooses a cavern radius near side-road shortcuts so ZERO ribs ever clip a road or side road!
@@ -1364,9 +1365,9 @@ export function buildWormholeDecor(course) {
     ringG.add(rib);
 
     // Translucent swirling plasma membrane shell inside corkscrew sections!
-    if (!nearSc) {
+    if (!nearSc && ringR <= 30) {
       const shell = new THREE.Mesh(
-        new THREE.CylinderGeometry(ringR + 0.8, ringR + 0.8, shellSpacing * 1.08, 24, 1, true),
+        new THREE.CylinderGeometry(WALL_R, WALL_R, shellSpacing, 24, 1, true),
         tubeWallMat
       );
       shell.rotation.x = Math.PI / 2;
