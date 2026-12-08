@@ -1319,3 +1319,11 @@ body.online-active #hud:not(.split-mode) .lap-panel {
     to { transform: rotate(0deg) scale(1); }
   }
 }
+
+/* Intro: readable step chips, and item toasts drop below the coach panel instead of covering it */
+.intro-pip { background: #0d1433; color: rgba(255, 244, 214, 0.9); }
+.intro-pip.done { background: var(--emerald); color: var(--ink); }
+#hud:has(#intro-coach:not([hidden])) .item-toast { top: auto; bottom: 150px; }
+/* Mechanic chip: solid backing + cream label so it reads over busy space skies */
+.track-mech-pill { background: #0b1230; }
+.track-mech-row { color: var(--cream); }

@@ -155,7 +155,10 @@ export function syncIntroGateUI() {
     dom.introRequiredBannerEl.hidden = !needsIntro;
   }
   if (dom.btnToCarSelectEl) {
-    dom.btnToCarSelectEl.disabled = needsIntro;
+    // Online: host or join a room before heading to the garage
+    const needsRoom = state.mpMode === 'online2p' && !state.online.role;
+    dom.btnToCarSelectEl.disabled = needsIntro || needsRoom;
+    dom.btnToCarSelectEl.title = needsRoom ? 'Host or join a room first' : '';
   }
 }
 
@@ -408,6 +411,14 @@ export function renderCarPicker() {
     btn.className = 'car-card' + (scheme.isSuperCar ? ' super-card' : '') + (!unlocked ? ' locked' : '');
     btn.dataset.carIdx = String(idx);
     btn.setAttribute('aria-pressed', String(unlocked && idx === activeIdx));
+    // Local 2P: also mark the other player's pick so both choices are visible
+    if (isLocal2P() && unlocked) {
+      const otherIdx = state.garageActiveSlot === 1 ? state.selectedCarIdx : state.selectedCarIdxP2;
+      if (idx === otherIdx && idx !== activeIdx) {
+        btn.classList.add('p2-pick');
+        btn.dataset.otherPlayer = state.garageActiveSlot === 1 ? 'P1' : 'P2';
+      }
+    }
 
     const sw = scheme.swatches || [
       `#${scheme.livery.body.toString(16).padStart(6, '0')}`,
@@ -1079,11 +1090,15 @@ export function setAdminMode(enabled) {
   updateStartButtonLabel();
 }
 
+let helpOpener = null;
 export function openInstructionsDialog(_isFirstVisit = false) {
   if (!dom.instructionsDialog) return;
   hooks.clearAllInputs?.();
   markInstructionsSeen();
   if (!dom.instructionsDialog.open) {
+    // Remember what opened it so focus can go back there when the dialog closes
+    helpOpener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+      ? document.activeElement : null;
     dom.instructionsDialog.showModal();
   }
 }
@@ -1093,6 +1108,27 @@ export function setupInstructionsDialogLifecycle() {
   // Reset returnValue on close per modern-web-guidance `dialog` rule
   dom.instructionsDialog.addEventListener('close', () => {
     dom.instructionsDialog.returnValue = '';
+    // Return focus to the button that opened help (or the corner HELP button) instead of <body>
+    const back = (helpOpener && helpOpener.isConnected && helpOpener.offsetParent !== null)
+      ? helpOpener : document.getElementById('btn-instructions');
+    helpOpener = null;
+    if (back && back.offsetParent !== null) back.focus();
+  });
+  // Keep Tab inside the dialog
+  dom.instructionsDialog.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return;
+    const items = [...dom.instructionsDialog.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+      .filter((el) => !el.disabled && el.offsetParent !== null);
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !dom.instructionsDialog.contains(document.activeElement))) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (document.activeElement === last || !dom.instructionsDialog.contains(document.activeElement))) {
+      e.preventDefault();
+      first.focus();
+    }
   });
 
   // Fallback for browsers without native `closedby="any"` (Safari)

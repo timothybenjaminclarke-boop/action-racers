@@ -404,3 +404,4 @@
     grid-template-columns: 1fr;
   }
 }
+.online-code-input::placeholder { color: #5b6280; opacity: 1; }

@@ -1396,7 +1396,7 @@ const THEME_FACTORIES = {
     road: createThemedRoadTexture('#2a2530', 'rgba(255,196,107,0.07)', '#ffb300', '#00e5ff', '#ffe0a3', 78),
   }),
   blackhole: () => ({
-    sky: createThemedSkyTexture([[0,'#020107'],[0.38,'#120424'],[0.72,'#3c0b3a'],[1,'#ff6d00']], 'rgba(255,171,0,0.10)', { x: 512, y: 190, r: 240, color: 'rgba(255,145,0,0.62)', core: '#050208', coreR: 54 }),
+    sky: createThemedSkyTexture([[0,'#020107'],[0.38,'#120424'],[0.72,'#3c0b3a'],[1,'#ff6d00']], 'rgba(255,171,0,0.10)', { x: 760, y: 170, r: 200, color: 'rgba(255,145,0,0.45)', core: '#ffe2b8', coreR: 16 }),
     road: createThemedRoadTexture('#0d0618', 'rgba(255,171,0,0.11)', '#ffab00', '#d500f9', '#ffe57f', 82),
   }),
   asteroids: () => ({

@@ -812,6 +812,24 @@ export function buildTrackGeometry(course) {
         const lantern = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.6, 1.1), new THREE.MeshBasicMaterial({ color: 0xffc46b }));
         lantern.position.set(0, 10.4, 0);
         archGroup.add(lintel, lantern);
+        // Finish the gate: dark cap stones, a painted sign board on both faces and a lantern glow
+        const capMat = toonMat(0x6d6a73);
+        [-1, 1].forEach((side) => {
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.8, 2.8), capMat);
+          cap.position.set(side * (halfW + 1.6), 13.4, 0);
+          attachInkOutline(cap, 0.1);
+          archGroup.add(cap);
+        });
+        const boardMat = new THREE.MeshBasicMaterial({ map: getStormSignTexture() });
+        [1, -1].forEach((face) => {
+          const board = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(18, course.width * 0.62), 2.1), boardMat);
+          board.position.set(0, 12.2, face * 1.22);
+          if (face < 0) board.rotation.y = Math.PI;
+          archGroup.add(board);
+        });
+        const glow = new THREE.Mesh(new THREE.SphereGeometry(1.6, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffb74d, transparent: true, opacity: 0.35, depthWrite: false }));
+        glow.position.set(0, 10.4, 0);
+        archGroup.add(glow);
       } else if (course.theme === 'retro') {
         // Space-age parabolic arch: white sweep with a teal racing stripe and tangerine tips
         const whiteMat = toonMat(0xf5f7fa);
@@ -1480,4 +1498,30 @@ function buildOpenEdgeHazardStripes(course) {
     }
     flush();
   });
+}
+
+// Painted wooden sign for the Storm Coast gateposts (cached: one texture for every gate)
+let _stormSignTex = null;
+function getStormSignTexture() {
+  if (_stormSignTex) return _stormSignTex;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 64;
+  const g = c.getContext('2d');
+  g.fillStyle = '#3b2a20';
+  g.fillRect(0, 0, 512, 64);
+  g.strokeStyle = 'rgba(0,0,0,0.35)';
+  for (let y = 12; y < 64; y += 14) { g.beginPath(); g.moveTo(0, y); g.lineTo(512, y); g.stroke(); }
+  g.strokeStyle = '#ffc46b';
+  g.lineWidth = 4;
+  g.strokeRect(4, 4, 504, 56);
+  g.fillStyle = '#ffe0a3';
+  g.font = 'bold 34px Impact, "Arial Black", sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('\u26A1  STORM COAST  \u26A1', 256, 34);
+  _stormSignTex = new THREE.CanvasTexture(c);
+  _stormSignTex.colorSpace = THREE.SRGBColorSpace;
+  _stormSignTex.userData.shared = true;
+  return _stormSignTex;
 }

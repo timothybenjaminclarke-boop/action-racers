@@ -972,3 +972,121 @@ kbd {
 .lock-tile .lock-face { display: grid; justify-items: center; gap: 6px; }
 .lock-caption { font-size: 0.66rem; font-weight: 900; letter-spacing: 0.05em; color: rgba(255, 244, 214, 0.7); }
 .car-picker.league-grid .lock-tile { min-height: 190px; }
+
+/* =========================================================================
+   SELECTED STATE: yellow alone blended into the yellow-lit city and HUD, so every
+   selected tab, card and button also gets a cyan outline + glow, and cards get a ✓ badge
+   ========================================================================= */
+.seg-btn[aria-pressed="true"],
+.tab-pill[aria-pressed="true"],
+.gp-card[aria-pressed="true"],
+.course-btn[aria-pressed="true"],
+.car-card[aria-pressed="true"],
+.p2-slot-btn[aria-pressed="true"] {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px var(--ink), 0 0 22px 4px rgba(0, 229, 255, 0.75);
+  position: relative;
+  z-index: 1;
+}
+.gp-card[aria-pressed="true"]::after,
+.course-btn[aria-pressed="true"]::after,
+.car-card[aria-pressed="true"]::after {
+  content: '✓';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  font-size: 0.85rem;
+  font-weight: 900;
+  color: var(--ink);
+  background: var(--cyan);
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  transform: skewX(3deg);
+}
+/* Unselected options sit back a little so the chosen one pops */
+.gp-picker:has([aria-pressed="true"]) .gp-card:not([aria-pressed="true"]):not(:hover),
+.course-picker:has([aria-pressed="true"]) .course-btn:not([aria-pressed="true"]):not(:hover):not(.lock-tile),
+.car-picker:has([aria-pressed="true"]) .car-card:not([aria-pressed="true"]):not(:hover):not(.lock-tile) {
+  filter: brightness(0.82);
+}
+.inst-tip .inst-q {
+  display: inline-grid; place-items: center; width: 1.3em; height: 1.3em;
+  background: var(--yellow); color: var(--ink); border: 2px solid var(--ink); font-weight: 900;
+}
+
+/* =========================================================================
+   UX REVIEW FIXES
+   ========================================================================= */
+/* Keyboard focus looks different from "selected" (cyan solid): a dashed yellow ring further out */
+.seg-btn:focus-visible,
+.tab-pill:focus-visible,
+.gp-card:focus-visible,
+.course-btn:focus-visible,
+.car-card:focus-visible,
+.p2-slot-btn:focus-visible,
+.comic-cta:focus-visible,
+.comic-secondary:focus-visible,
+.pause-link:focus-visible,
+.pause-toggle:focus-visible {
+  outline: 3px dashed var(--yellow);
+  outline-offset: 6px;
+}
+.seg-btn[aria-pressed="true"]:focus-visible,
+.tab-pill[aria-pressed="true"]:focus-visible,
+.gp-card[aria-pressed="true"]:focus-visible,
+.course-btn[aria-pressed="true"]:focus-visible,
+.car-card[aria-pressed="true"]:focus-visible {
+  outline: 3px dashed var(--yellow);
+  outline-offset: 6px;
+  box-shadow: 0 0 0 3px var(--cyan), 0 0 0 6px var(--ink), 0 0 22px 4px rgba(0, 229, 255, 0.75);
+}
+
+/* Readable text on the yellow selected cards */
+.gp-card[aria-pressed="true"] .gp-card-num { color: var(--ink); }
+.gp-card[aria-pressed="true"] .gp-diff-pill { color: var(--cream); background: var(--ink); }
+.car-card[aria-pressed="true"] .car-card-role { color: var(--ink); }
+.car-card[aria-pressed="true"] .car-stars { color: var(--ink); text-shadow: none; }
+.car-card[aria-pressed="true"] .stat-pip:not(.filled) { background: rgba(5, 7, 15, 0.18); }
+
+/* Small screens: keep BACK / GARAGE / RACE visible at the bottom of scrolling panels */
+.comic-cover > .cover-actions {
+  position: sticky;
+  bottom: -2px;
+  z-index: 2;
+  padding: 8px 0 2px;
+  background: linear-gradient(180deg, rgba(13, 20, 51, 0) 0%, #0d1433 35%);
+}
+
+/* Steady panel sizes so switching tabs doesn't make the panel jump */
+.gp-picker, .course-picker { min-height: 300px; align-content: start; }
+.car-picker { min-height: 250px; align-content: start; }
+
+/* Second-click confirmation state */
+.confirm-armed {
+  background: var(--crimson) !important;
+  color: var(--cream) !important;
+  animation: confirm-pulse 0.6s ease-in-out infinite alternate;
+}
+@keyframes confirm-pulse { from { filter: brightness(1); } to { filter: brightness(1.25); } }
+@media (prefers-reduced-motion: reduce) { .confirm-armed { animation: none; } }
+
+/* 2P garage: show which car Player 2 picked too */
+.car-card.p2-pick { box-shadow: 0 0 0 3px #ff00a8, 0 0 18px rgba(255, 0, 168, 0.7); }
+.car-card.p2-pick::before {
+  content: attr(data-other-player);
+  position: absolute;
+  top: 6px;
+  right: 36px;
+  padding: 1px 6px;
+  font-size: 0.7rem;
+  font-weight: 900;
+  color: var(--cream);
+  background: #ff00a8;
+  border: 2px solid var(--ink);
+}
+.car-card { position: relative; }

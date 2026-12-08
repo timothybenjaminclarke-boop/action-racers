@@ -178,7 +178,7 @@ export function stepIntroTutorial(intro, racer, ctrl, dt) {
     }
   } else if (intro.stepIdx === 1) {
     // Step 2: Steering left & right
-    if (racer.speed > 10) {
+    if (racer.speed > 4) {
       if (ctrl.left) intro.steerLeftTime = Math.min(0.35, intro.steerLeftTime + dt);
       if (ctrl.right) intro.steerRightTime = Math.min(0.35, intro.steerRightTime + dt);
     }

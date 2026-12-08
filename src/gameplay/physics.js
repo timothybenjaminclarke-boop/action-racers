@@ -28,7 +28,7 @@ import {
 } from '../track/trackEngine.js';
 import { spawnComicBubble, spawnKirbyParticle } from '../fx/fxSystem.js';
 import { laySkidMarks, SKID_MARK_SPACING } from '../fx/skidMarks.js';
-import { advanceImpactFeel, approach01, easeOutBack } from '../utils/impactFeel.js';
+import { advanceImpactFeel, approach01, easeOutBack, exhaustFlame } from '../utils/impactFeel.js';
 import { updateThermals, applyThermalToRacer } from '../track/thermals.js';
 import { nextCombo, beatBonus } from '../utils/beatMath.js';
 import { updateMonorail, applyMonorailToRacer, isNearMonorail } from '../track/monorail.js';
@@ -425,6 +425,28 @@ export function beginFallToRescue(r) {
       }
     }
   }
+  // Fell at the same spot twice within 30 s? Don't put them back on that split again: respawn on the
+  // main road just past it, so a player can never get stuck in a fall -> rescue -> fall loop.
+  const nowT = state.raceElapsed || 0;
+  let du = Math.abs((r.u || 0) - (r.lastFallU ?? -9));
+  if (du > 0.5) du = 1 - du;
+  const repeatFall = du < 0.04 && nowT - (r.lastFallTime ?? -999) < 30;
+  r.lastFallU = r.u;
+  r.lastFallTime = nowT;
+  if (repeatFall && !r.airWasShortcut && !(state.currentCourse && state.currentCourse.segments)) {
+    for (const sp of (state.currentCourse?.splits || [])) {
+      const tU = r.rescueTargetU;
+      if (tU >= sp.start - 0.004 && tU <= sp.end + 0.004) {
+        const pastU = dir === 1 ? sp.end + 0.008 : sp.start - 0.008;
+        const skip = (pastU - tU) * dir;
+        if (skip > 0 && skip < 0.2) {
+          r.rescueSkipAheadU = (r.rescueSkipAheadU || 0) + skip;
+          r.rescueTargetU = ((pastU % 1) + 1) % 1;
+        }
+        break;
+      }
+    }
+  }
   const tInfo = getRoadDeckInfo(r.rescueTargetU);
   // Never respawn onto a closed drawbridge fork: use the quay road side instead
   const bridgeClosed = drawbridgeBlocksLeftDeck(r.rescueTargetU);
@@ -737,6 +759,7 @@ export function updateFallAndRecovery(r, dt, ctrl = null) {
       r.lat = r.rescueTargetLat;
       r.relYaw = 0;
       r.latVel = 0;
+      r.rescueAssistTimer = 3.0; // brief lane-keeping on split decks right after a rescue
       // Respawn from a standstill with nitro back at its race-start level and no carried-over boost
       r.speed = 0;
       r.nitro = RESPAWN_NITRO(r);
@@ -770,6 +793,15 @@ export function updateFallAndRecovery(r, dt, ctrl = null) {
 // Shared Racer Helpers (Single Source of Truth for Ability Charge & Status FX!)
 export function canChargeAbility(r) {
   return Boolean(r.abilityType) && r.superOverdriveTimer <= 0 && (r.glideTimer || 0) <= 0;
+}
+
+// Nitro flames only burn while boosting: they burst out with a little overshoot and die down after
+export function applyExhaustFlames(r, boosting, dt) {
+  const f = exhaustFlame(r, boosting, dt);
+  r.visual.flameCones.forEach((fc) => {
+    fc.visible = f.visible;
+    fc.scale.set(f.rad, f.rad, f.len);
+  });
 }
 
 const _shardVel = new THREE.Vector3();
@@ -964,8 +996,7 @@ export function updateJumpDeckDriving(r, dt, ctrl = null) {
   r.visual.wheels.forEach((w) => { w.rotation.x += r.speed * dt * 2.3; });
   r.visual.frontWheelPivots.forEach((p) => { p.rotation.y = -r.steerAngle * 0.45; });
   const boosting = r.isBoosting || r.padBoostTimer > 0 || r.miniTurboTimer > 0 || r.phantomTimer > 0 || superActive;
-  const fScale = boosting ? 2.4 : 1.25;
-  r.visual.flameCones.forEach((fc) => { fc.scale.set(boosting ? 1.35 : 0.95, boosting ? 1.35 : 0.95, fScale + Math.random() * 0.35); });
+  applyExhaustFlames(r, boosting, dt);
   r.visual.driftSparks.forEach((sp) => { sp.visible = r.isDrifting && r.driftTier > 0; });
   syncRacerStatusVisuals(r, dt);
 
@@ -1308,8 +1339,7 @@ export function updateShortcutDriving(r, dt, ctrl) {
 
   r.visual.wheels.forEach((w) => { w.rotation.x += r.speed * dt * 2.3; });
   r.visual.frontWheelPivots.forEach((p) => { p.rotation.y = -r.steerAngle * 0.45; });
-  const fScale = boosting ? 2.4 : 1.3;
-  r.visual.flameCones.forEach((fc) => { fc.scale.set(boosting ? 1.35 : 0.95, boosting ? 1.35 : 0.95, fScale + Math.random() * 0.35); });
+  applyExhaustFlames(r, boosting, dt);
 
   if (boosting && Math.random() < 0.7) {
     spawnKirbyParticle(pos.clone().add(new THREE.Vector3(0, 0.5, 0)), fDir.tan.clone().multiplyScalar(-12), superActive ? 'crimson' : 'yellow');
@@ -1409,13 +1439,7 @@ export function updateRacerTransform(r, dt) {
   r.visual.frontWheelPivots.forEach((p) => { p.rotation.y = -r.steerAngle * 0.45; });
 
   const boosting = r.isBoosting || r.padBoostTimer > 0 || r.miniTurboTimer > 0 || r.phantomTimer > 0 || r.superOverdriveTimer > 0;
-  const speedRatio = Math.max(0.15, Math.min(1.5, r.speed / 56));
-  const flicker = 0.85 + Math.random() * 0.35;
-  const flameLen = (boosting ? 2.55 : 0.65 + speedRatio * 0.85) * flicker;
-  const flameRad = boosting ? 1.42 : 0.85 + speedRatio * 0.25;
-  r.visual.flameCones.forEach((fc) => {
-    fc.scale.set(flameRad, flameRad, flameLen);
-  });
+  applyExhaustFlames(r, boosting, dt);
 
   const showSparks = r.isDrifting && r.driftTier > 0;
   if (showSparks) {
@@ -1813,6 +1837,18 @@ export function updateHumanRacerPhysics(r, ctrl, dt) {
   r.relYaw -= f.curvature * ds;
   r.relYaw = THREE.MathUtils.clamp(r.relYaw, -1.15, 1.15);
 
+  // Just rescued onto a split branch and not steering: gently hold the middle of that branch so
+  // the car follows the branch's curve instead of drifting off into the chasm
+  if ((r.rescueAssistTimer || 0) > 0) {
+    r.rescueAssistTimer -= dt;
+    const deckNow = getRoadDeckInfo(r.u);
+    if (deckNow.isSplit && deckNow.rightDeck && Math.abs(steerInput) < 0.15 && !r.isDrifting) {
+      const deck = r.lat >= (deckNow.leftDeck.max + deckNow.rightDeck.min) * 0.5 ? deckNow.rightDeck : deckNow.leftDeck;
+      const wantYaw = dir * THREE.MathUtils.clamp((deck.center - r.lat) * 0.09, -0.3, 0.3);
+      r.relYaw = THREE.MathUtils.lerp(r.relYaw, wantYaw, Math.min(1, dt * 5));
+    }
+  }
+
   r.latVel = r.speed * sinYaw * dir;
   r.lat += dLat;
 
@@ -1912,7 +1948,8 @@ export function updateHumanRacerPhysics(r, ctrl, dt) {
       r.bumpCooldown = 0.75;
       addCameraShake(r, 0.35);
       sound.playImpact(0.55);
-      spawnComicBubble('SCRAPE!', r.worldPos, 'impact', 0.88);
+      // Only a real smack gets a bubble (small): light wall touches stay quiet so the view stays clear
+      if (impactForce > 1.1) spawnComicBubble('SCRAPE!', r.worldPos, 'impact', 0.62);
     }
   }
 

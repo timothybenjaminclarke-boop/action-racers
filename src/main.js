@@ -93,6 +93,7 @@ import {
   updateHumanRacerPhysics,
   updateCourseFeatures,
   updateAIRacer,
+  applyExhaustFlames,
   resolveCarCollisions,
   bindPhysicsHooks,
 } from './gameplay/physics.js';
@@ -808,7 +809,7 @@ function resetRace(useCarryoverGrid = false) {
 let _pauseFrameRendered = false;
 function setPaused(paused) {
   if (paused && isOnline2P()) {
-    setCaption('ONLINE MATCH', 'PAUSE DISABLED IN ONLINE 2P', 2.0);
+    setCaption('ONLINE MATCH', 'NO PAUSING IN ONLINE RACES', 2.0);
     return;
   }
   if (paused && state.gameState === 'racing') {
@@ -865,6 +866,7 @@ bindOnlineHooks({
   showFinishScreen: () => showFinishScreen(getSortedRacers),
   setAdminMode,
   syncAdminBar,
+  applyExhaustFlames,
   syncDerivedKeys: inputCtrl.syncDerivedKeys,
 });
 
@@ -1082,10 +1084,23 @@ dom.btnLaunchIntroEl?.addEventListener('click', () => {
   startIntroTrack();
 });
 
-dom.btnHelpIntroEl?.addEventListener('click', () => {
+const launchIntroFromHelp = () => {
   sound.init();
   dom.instructionsDialog?.close();
   startIntroTrack();
+};
+dom.btnHelpIntroEl?.addEventListener('click', () => {
+  // Opened from pause mid-race: starting the intro would throw the race away, so confirm first
+  if (state.gameState === 'paused' && !dom.btnHelpIntroEl.classList.contains('confirm-armed')) {
+    dom.btnHelpIntroEl.classList.add('confirm-armed');
+    const label = dom.btnHelpIntroEl.textContent;
+    dom.btnHelpIntroEl.textContent = 'LEAVE RACE? CLICK AGAIN';
+    setTimeout(() => { dom.btnHelpIntroEl.classList.remove('confirm-armed'); dom.btnHelpIntroEl.textContent = label; }, 3000);
+    return;
+  }
+  dom.btnHelpIntroEl.classList.remove('confirm-armed');
+  dom.btnHelpIntroEl.textContent = 'INTRO TRACK';
+  launchIntroFromHelp();
 });
 
 dom.btnInstructions?.addEventListener('click', () => { sound.init(); openInstructionsDialog(false); });
@@ -1110,7 +1125,28 @@ const triggerReturnToMenu = () => {
   if (isOnline2P()) sendOnlineMsg({ type: 'returnToMenu' });
   openMainMenu('map');
 };
-document.getElementById('btn-pause-menu')?.addEventListener('click', triggerReturnToMenu);
+// Quitting mid-race throws the race (or whole Grand Prix) away: ask for a second click first
+function confirmSecondClick(btn, prompt, action) {
+  if (!btn) return;
+  const label = btn.textContent;
+  let armed = false;
+  let timer = null;
+  btn.addEventListener('click', () => {
+    if (!armed) {
+      armed = true;
+      btn.textContent = prompt;
+      btn.classList.add('confirm-armed');
+      timer = setTimeout(() => { armed = false; btn.textContent = label; btn.classList.remove('confirm-armed'); }, 3000);
+      return;
+    }
+    clearTimeout(timer);
+    armed = false;
+    btn.textContent = label;
+    btn.classList.remove('confirm-armed');
+    action();
+  });
+}
+confirmSecondClick(document.getElementById('btn-pause-menu'), 'QUIT RACE? CLICK AGAIN', triggerReturnToMenu);
 document.getElementById('btn-finish-menu')?.addEventListener('click', triggerReturnToMenu);
 
 document.getElementById('btn-play-again')?.addEventListener('click', () => {
@@ -1270,6 +1306,9 @@ window.addEventListener('keydown', (e) => {
   if (code === 'Escape') {
     if (state.gameState === 'racing') { setPaused(true); return; }
     if (state.gameState === 'paused') { setPaused(false); return; }
+    // Escape goes back one step in the menus
+    if (state.gameState === 'menu' && state.menuStep === 'map') { document.getElementById('btn-map-back')?.click(); return; }
+    if (state.gameState === 'menu' && state.menuStep === 'car') { document.getElementById('btn-car-back')?.click(); return; }
   }
 
   // Prevent browser scroll/button-click on driving keys during racing/countdown (NOT during pause!)
@@ -1549,8 +1588,7 @@ function animate() {
             announceSR('Step 5 of 5: Hold Space while steering to drift, then release for a Mini-Turbo.');
           }
           if (introEv.allSkillsCompleted) {
-            sound.playHeroicFanfare();
-            showCallout('CROSS THE FINISH!', 1.5);
+            sound.playHeroicFanfare(); // coach panel already shows "CROSS THE FINISH LINE!" (no centre burst over the car)
             announceSR('All 5 skills complete! Cross the finish line to unlock Justice Cup and Krypton Comet.');
           }
           if (introEv.autoFinish && !primary.finished) {
