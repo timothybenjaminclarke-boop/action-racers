@@ -1301,3 +1301,21 @@ body.online-active #hud:not(.split-mode) .lap-panel {
 #hud.hide-key-hints .nitro-panel .drift-hint {
   display: none;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .powerup-slot.item-pop {
+    animation: item-slot-pop 0.42s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .powerup-slot.item-pop .powerup-icon-box {
+    animation: item-icon-spin 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes item-slot-pop {
+    0% { transform: skewX(-6deg) scale(1); }
+    40% { transform: skewX(-6deg) scale(1.14); }
+    100% { transform: skewX(-6deg) scale(1); }
+  }
+  @keyframes item-icon-spin {
+    from { transform: rotate(-200deg) scale(0.6); }
+    to { transform: rotate(0deg) scale(1); }
+  }
+}

@@ -28,10 +28,12 @@ import {
 } from '../track/trackEngine.js';
 import { spawnComicBubble, spawnKirbyParticle } from '../fx/fxSystem.js';
 import { laySkidMarks, SKID_MARK_SPACING } from '../fx/skidMarks.js';
+import { advanceImpactFeel, approach01, easeOutBack } from '../utils/impactFeel.js';
 import { updateThermals, applyThermalToRacer } from '../track/thermals.js';
 import { nextCombo, beatBonus } from '../utils/beatMath.js';
 import { updateMonorail, applyMonorailToRacer, isNearMonorail } from '../track/monorail.js';
 import { applyStormToRacer } from '../track/storm.js';
+import { updateBlackHoleVisual } from '../track/blackHole.js';
 import {
   updateDrawbridge,
   applyDrawbridgeToRacer,
@@ -770,9 +772,15 @@ export function canChargeAbility(r) {
   return Boolean(r.abilityType) && r.superOverdriveTimer <= 0 && (r.glideTimer || 0) <= 0;
 }
 
+const _shardVel = new THREE.Vector3();
 export function syncRacerStatusVisuals(r, dt) {
   const superActive = r.superOverdriveTimer > 0;
-  if (r.shieldTimer > 0 || r.phantomTimer > 0 || r.magnetTimer > 0 || superActive) {
+  const shieldOn = r.shieldTimer > 0 || r.phantomTimer > 0 || r.magnetTimer > 0 || superActive;
+  // Bubbles pop in with a little overshoot and shrink away instead of blinking on/off
+  r.shieldVis = approach01(r.shieldVis || 0, shieldOn, shieldOn ? 4.5 : 6, dt);
+  const shieldScale = shieldOn ? easeOutBack(r.shieldVis) : r.shieldVis * r.shieldVis;
+  r.visual.shieldMesh.scale.setScalar(Math.max(0.001, shieldScale));
+  if (r.shieldVis > 0.001) {
     r.visual.shieldMesh.visible = true;
     r.visual.shieldMesh.material.color.setHex(
       superActive ? PALETTE.cyan : (r.phantomTimer > 0 ? 0xff00a8 : (r.magnetTimer > 0 ? 0x00e5ff : PALETTE.yellow))
@@ -787,7 +795,22 @@ export function syncRacerStatusVisuals(r, dt) {
     r.visual.spinCore.rotation.z += dt * sp;
     r.visual.spinCore.rotation.y += dt * (sp * 0.72);
   }
-  r.visual.iceBlockMesh.visible = r.frozenTimer > 0;
+  const frozen = r.frozenTimer > 0;
+  const wasIce = (r.iceVis || 0) > 0.5 && !frozen && r.wasFrozen;
+  r.wasFrozen = frozen;
+  r.iceVis = frozen ? approach01(r.iceVis || 0, true, 5, dt) : 0;
+  r.visual.iceBlockMesh.visible = frozen;
+  if (frozen) {
+    r.visual.iceBlockMesh.scale.setScalar(Math.max(0.001, easeOutBack(r.iceVis)));
+  } else if (wasIce) {
+    // Thaw: shatter into icy shards instead of vanishing
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * Math.PI * 2;
+      _shardVel.set(Math.cos(a) * 7, 4 + Math.random() * 4, Math.sin(a) * 7);
+      spawnKirbyParticle(r.worldPos, _shardVel, 'krackle');
+    }
+    if (isLocalHumanRacer(r)) sound.playIceShatter();
+  }
   if (r.visual.dizzyRing) {
     const showDizzy = r.spinTimer > 0 || r.magnetSlowTimer > 0 || (r.microStunTimer || 0) > 0;
     r.visual.dizzyRing.visible = showDizzy;
@@ -825,11 +848,7 @@ export function updateJumpDeckDriving(r, dt, ctrl = null) {
     r.superCharge = Math.min(100, (r.superCharge || 0) + (r.isDrifting ? 10.0 : 5.5) * dt);
   }
   if (r.microStunTimer > 0) r.microStunTimer = Math.max(0, r.microStunTimer - dt);
-  if (r.spinTimer > 0) {
-    r.spinTimer = Math.max(0, r.spinTimer - dt);
-    r.spinAngle += dt * Math.PI * 3.8;
-    if (r.spinTimer <= 0) r.spinAngle = 0;
-  }
+  advanceImpactFeel(r, dt);
   if (r.hopTimer > 0) {
     r.hopTimer = Math.max(0, r.hopTimer - dt);
     r.hopHeight = Math.sin((1 - r.hopTimer / 0.21) * Math.PI) * 0.72;
@@ -1201,11 +1220,7 @@ export function updateShortcutDriving(r, dt, ctrl) {
     r.superCharge = Math.min(100, (r.superCharge || 0) + (r.isDrifting ? 10.0 : 5.5) * dt);
   }
   if (r.microStunTimer > 0) r.microStunTimer = Math.max(0, r.microStunTimer - dt);
-  if (r.spinTimer > 0) {
-    r.spinTimer = Math.max(0, r.spinTimer - dt);
-    r.spinAngle += dt * Math.PI * 3.8;
-    if (r.spinTimer <= 0) r.spinAngle = 0;
-  }
+  advanceImpactFeel(r, dt);
   if (r.hopTimer > 0) {
     r.hopTimer = Math.max(0, r.hopTimer - dt);
     r.hopHeight = Math.sin((1 - r.hopTimer / 0.21) * Math.PI) * 0.72;
@@ -1362,7 +1377,7 @@ export function updateRacerTransform(r, dt) {
     : 0;
   const pos = fUndir.pos.clone()
     .addScaledVector(fUndir.right, r.lat)
-    .addScaledVector(fUndir.up, 0.08 + r.deckElev + hoverH + (r.hopHeight || 0) + (r.airLift || 0));
+    .addScaledVector(fUndir.up, 0.08 + r.deckElev + hoverH + (r.hopHeight || 0) + (r.airLift || 0) + (r.hitLift || 0));
   r.worldPos.copy(pos);
 
   const trackQuat = makeTrackQuaternion(fDir);
@@ -1562,11 +1577,7 @@ export function updateHumanRacerPhysics(r, ctrl, dt) {
   if (r.solarChargeTimer > 0) r.solarChargeTimer = Math.max(0, r.solarChargeTimer - dt);
   if (r.apexDriftBonusTimer > 0) r.apexDriftBonusTimer = Math.max(0, r.apexDriftBonusTimer - dt);
 
-  if (r.spinTimer > 0) {
-    r.spinTimer = Math.max(0, r.spinTimer - dt);
-    r.spinAngle += dt * Math.PI * 3.8;
-    if (r.spinTimer <= 0) r.spinAngle = 0;
-  }
+  advanceImpactFeel(r, dt);
 
   if (r.hopTimer > 0) {
     r.hopTimer = Math.max(0, r.hopTimer - dt);
@@ -2075,11 +2086,7 @@ export function updateCourseFeatures(dt, time) {
   }
 
   // 1B. Animate Event Horizon Black Holes (accretion disk swirl + gravitational lensing pulse!)
-  for (const bh of state.courseFeatures.blackHoles) {
-    bh.diskPivot.rotation.y += dt * 1.45;
-    bh.lensRing.rotation.z -= dt * 0.75;
-    bh.lensHalo.rotation.x += dt * 0.55;
-  }
+  for (const bh of state.courseFeatures.blackHoles) updateBlackHoleVisual(bh.visual, dt);
 
   // 1C. Animate Star-Fleet Clash Orbital Turbolaser Strikes (Telegraph -> Blazing Strike -> Cooldown!)
   for (const os of state.courseFeatures.orbitalStrikes) {
@@ -2676,11 +2683,7 @@ export function updateAIRacer(r, dt) {
   if (r.glideTimer <= 0 && r.visual?.gliderWings) r.visual.gliderWings.visible = false;
   if (r.grappleActive) { r.grappleActive = false; r.activeGrappleAnchor = null; }
 
-  if (r.spinTimer > 0) {
-    r.spinTimer = Math.max(0, r.spinTimer - dt);
-    r.spinAngle += dt * Math.PI * 4.4;
-    if (r.spinTimer <= 0) r.spinAngle = 0;
-  }
+  advanceImpactFeel(r, dt);
 
   if (r.heldPowerup && state.gameState === 'racing' && !r.finished) {
     r.aiPowerupTimer -= dt;

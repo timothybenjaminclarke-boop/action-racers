@@ -22,6 +22,7 @@ import { buildDrawbridge } from './drawbridge.js';
 import { buildThermals } from './thermals.js';
 import { buildMonorail } from './monorail.js';
 import { buildStorm } from './storm.js';
+import { buildBlackHoleVisual } from './blackHole.js';
 
 export function buildCourseFeatures(course) {
   state.courseFeatures.currents.length = 0;
@@ -401,57 +402,13 @@ export function buildCourseFeatures(course) {
   // 7. EVENT HORIZON COLOSSAL SPIRAL BLACK HOLE SINGULARITY & TIME-DILATION FIELD!
   if (course.spiralBlackHole) {
     const sbh = course.spiralBlackHole;
-    const group = new THREE.Group();
-    group.position.set(sbh.x, sbh.y, sbh.z);
-    const coreR = sbh.coreRadius || 34;
-
-    const core = new THREE.Mesh(
-      new THREE.SphereGeometry(coreR * 0.72, 26, 20),
-      new THREE.MeshBasicMaterial({ color: 0x020106 })
-    );
-    const rimShell = new THREE.Mesh(
-      new THREE.SphereGeometry(coreR * 0.80, 22, 16),
-      new THREE.MeshBasicMaterial({ color: 0xffab00, transparent: true, opacity: 0.36, side: THREE.BackSide })
-    );
-    const diskPivot = new THREE.Group();
-    diskPivot.rotation.z = 0.24;
-    diskPivot.rotation.x = 0.16;
-    const accInner = new THREE.Mesh(
-      new THREE.TorusGeometry(coreR * 1.12, 2.8, 8, 42),
-      new THREE.MeshBasicMaterial({ color: 0xffea00 })
-    );
-    accInner.rotation.x = Math.PI / 2;
-    const accMid = new THREE.Mesh(
-      new THREE.TorusGeometry(coreR * 1.38, 2.0, 8, 42),
-      new THREE.MeshBasicMaterial({ color: 0xff5722 })
-    );
-    accMid.rotation.x = Math.PI / 2;
-    const accOuter = new THREE.Mesh(
-      new THREE.TorusGeometry(coreR * 1.62, 1.1, 6, 42),
-      new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.82 })
-    );
-    accOuter.rotation.x = Math.PI / 2;
-    diskPivot.add(accInner, accMid, accOuter);
-
-    const lensRing = new THREE.Mesh(
-      new THREE.TorusGeometry(coreR * 1.16, 1.35, 8, 40),
-      new THREE.MeshBasicMaterial({ color: 0xffab00, transparent: true, opacity: 0.76 })
-    );
-    const lensHalo = new THREE.Mesh(
-      new THREE.TorusGeometry(coreR * 1.34, 0.75, 6, 40),
-      new THREE.MeshBasicMaterial({ color: PALETTE.cyan, transparent: true, opacity: 0.56 })
-    );
-    lensHalo.rotation.y = Math.PI / 2;
-
-    group.add(core, rimShell, diskPivot, lensRing, lensHalo);
-    worldGroup.add(group);
+    const visual = buildBlackHoleVisual(new THREE.Vector3(sbh.x, sbh.y, sbh.z), sbh.coreRadius || 34);
+    worldGroup.add(visual.group);
     state.courseFeatures.blackHoles.push({
-      worldPos: group.position.clone(),
+      worldPos: visual.group.position.clone(),
       pullStrength: 0,
-      group,
-      diskPivot,
-      lensRing,
-      lensHalo
+      group: visual.group,
+      visual,
     });
   }
 

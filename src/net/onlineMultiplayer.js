@@ -754,7 +754,7 @@ function wireStateConn(conn) {
 
 export function hostOnlineRoom(retryCount = 0) {
   clearAutoJoinTimer();
-  if (state.adminMode) hooks.setAdminMode?.(false);
+  hooks.syncAdminBar?.();
   leaveOnlineRoom(true);
   const code = generateRoomCode(6);
   state.online.roomCode = code;
@@ -844,7 +844,7 @@ export function joinOnlineRoom(rawCode) {
     setOnlineStatus('ENTER A VALID ROOM CODE', false);
     return;
   }
-  if (state.adminMode) hooks.setAdminMode?.(false);
+  hooks.syncAdminBar?.();
   leaveOnlineRoom(true);
   state.online.roomCode = code;
   state.online.role = 'guest';
@@ -876,13 +876,11 @@ export function joinOnlineRoom(rawCode) {
 
 export function setMultiplayerMode(mode) {
   clearAutoJoinTimer();
-  if (mode === 'online2p' && state.adminMode) {
-    hooks.setAdminMode?.(false);
-  }
   if (mode !== 'online2p' && state.online.peer) {
     leaveOnlineRoom(true);
   }
   state.mpMode = mode;
+  hooks.syncAdminBar?.();
   if (mode !== '1p' && state.raceMode === 'tt') {
     state.raceMode = 'single';
     if (dom.tabModeGpEl) dom.tabModeGpEl.setAttribute('aria-pressed', 'false');

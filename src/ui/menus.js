@@ -22,6 +22,8 @@ import {
   recordCarWin,
   recordTimeTrial,
   isCourseUnlocked,
+  getGpUnlockReason,
+  getCourseUnlockReason,
   getNextUnlockedCourseIdx,
   markInstructionsSeen,
 } from '../utils/progression.js';
@@ -32,7 +34,6 @@ import {
   announceSR,
   ordinal,
   formatTime,
-  setCaption,
   updateDirectionHUD,
   updateGpHUD,
   updatePowerupHUD,
@@ -124,6 +125,20 @@ export function syncOverlayInert() {
 
 // The Intro Track is a 1P onboarding gate. Online invitees and local 2P couch sessions skip it and get
 // the starter progression (first Cup + starter car) so a friend is never shown an all-locked menu.
+// One padlock logo for everything locked; hovering or focusing the tile reveals how to unlock it
+const LOCK_SVG = '<svg class="lock-logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><rect x="4" y="10" width="16" height="11" rx="2.5" fill="currentColor"/><circle cx="12" cy="15.2" r="1.7" fill="#0b1230"/></svg>';
+function lockedTileHtml(hint) {
+  return `<span class="lock-face">${LOCK_SVG}</span><span class="lock-hint">${hint}</span>`;
+}
+// Locked tiles stay focusable (aria-disabled, not disabled) so hover and keyboard focus can show the hint
+function markLocked(btn, label, hint) {
+  btn.classList.add('lock-tile');
+  btn.setAttribute('aria-disabled', 'true');
+  btn.setAttribute('aria-label', `${label}, locked. ${hint}`);
+  btn.title = hint;
+  btn.innerHTML = lockedTileHtml(hint);
+}
+
 function gateProgress() {
   if (state.mpMode !== '1p' && !state.progress.introCompleted) {
     return { ...state.progress, introCompleted: true };
@@ -184,7 +199,6 @@ export function renderGpPicker() {
     btn.className = 'gp-card' + (won ? ' won' : '') + (!unlocked ? ' locked' : '');
     btn.dataset.gpIdx = String(idx);
     btn.setAttribute('aria-pressed', String(unlocked && idx === state.selectedGpIdx));
-    btn.disabled = !unlocked;
 
     const trackNames = gp.courseIndices.map((ci) => COURSES[ci].shortName).join(' • ');
     const statusText = !unlocked
@@ -205,6 +219,7 @@ export function renderGpPicker() {
       <span class="gp-track-list">${trackNames}</span>
     `;
 
+    if (!unlocked) markLocked(btn, `Cup ${gp.num}`, getGpUnlockReason(gateProgress(), GRAND_PRIXS, idx));
     btn.addEventListener('click', () => {
       if (!unlocked) return;
       sound.init();
@@ -221,7 +236,7 @@ export function renderGpPicker() {
 
   if (prevFocusId !== undefined) {
     const restore = dom.gpPickerEl.querySelector(`button[data-gp-idx="${prevFocusId}"]`);
-    if (restore && !restore.disabled) restore.focus();
+    if (restore && restore.getAttribute('aria-disabled') !== 'true') restore.focus();
   }
 }
 
@@ -237,30 +252,21 @@ export function renderCoursePicker() {
     btn.className = 'course-btn' + (!unlocked ? ' locked' : '');
     btn.dataset.courseIdx = String(idx);
     btn.setAttribute('aria-pressed', String(idx === state.currentCourseIdx));
-    btn.disabled = !unlocked;
     const pb = state.progress.bestTimes?.[c.id];
     const pbTag = (state.raceMode === 'tt' && unlocked)
       ? (pb
         ? `<span class="course-btn-pb">★ ${formatTime(pb.total)}</span>`
         : '<span class="course-btn-pb empty">NO RECORD</span>')
       : '';
-    // Locked tiles stay quiet (number + lock) so the unlocked tracks stand out
-    if (!unlocked) btn.setAttribute('aria-label', `${c.issueLabel}, locked`);
-    btn.innerHTML = unlocked
-      ? `
+    btn.innerHTML = `
       <span class="course-btn-text">
         <span class="course-btn-issue">${c.issueLabel}</span>
         <span class="course-btn-name">${c.shortName}</span>
         ${pbTag}
       </span>
       <span class="course-btn-map" aria-hidden="true">${getCourseOutlineSvg(c)}</span>
-    `
-      : `
-      <span class="course-btn-text">
-        <span class="course-btn-issue">${c.issueLabel}</span>
-        <span class="course-btn-lock" aria-hidden="true">🔒</span>
-      </span>
     `;
+    if (!unlocked) markLocked(btn, c.issueLabel, getCourseUnlockReason(gateProgress(), GRAND_PRIXS, idx));
     btn.addEventListener('click', () => {
       if (!unlocked) return;
       sound.init();
@@ -274,7 +280,7 @@ export function renderCoursePicker() {
 
   if (prevFocusIdx !== undefined) {
     const restore = dom.coursePickerEl.querySelector(`button[data-course-idx="${prevFocusIdx}"]`);
-    if (restore && !restore.disabled) restore.focus();
+    if (restore && restore.getAttribute('aria-disabled') !== 'true') restore.focus();
   }
 }
 
@@ -309,6 +315,7 @@ export function renderCarTierTabs() {
       && (t < 4 || state.adminMode || state.progress.wonGps.length >= 4);
     btn.setAttribute('aria-pressed', String(t === state.selectedCarTierTab));
     btn.classList.toggle('locked', !unlocked);
+    btn.title = unlocked ? '' : (t === 4 ? 'Win all 4 cups to unlock' : `Win the ${(GRAND_PRIXS[t - 1]?.name || 'previous cup').toLowerCase().replace(/\b\w/g, (ch) => ch.toUpperCase())} to unlock`);
   });
 }
 
@@ -359,16 +366,13 @@ export function renderCarPicker() {
     btn.className = 'car-card' + (scheme.isSuperCar ? ' super-card' : '') + (!unlocked ? ' locked' : '');
     btn.dataset.carIdx = String(idx);
     btn.setAttribute('aria-pressed', String(unlocked && idx === activeIdx));
-    btn.disabled = !unlocked;
 
     const sw = scheme.swatches || [
       `#${scheme.livery.body.toString(16).padStart(6, '0')}`,
       `#${scheme.livery.accent.toString(16).padStart(6, '0')}`,
       `#${scheme.livery.neon.toString(16).padStart(6, '0')}`,
     ];
-    const lockTag = !unlocked
-      ? `<span class="car-lock-tag">🔒 ${getCarUnlockReason(gateProgress(), CAR_SCHEMES, scheme)}</span>`
-      : '';
+    const lockTag = '';
     const wonBadge = won ? '<span class="car-won-badge">★ WON</span>' : '';
     const abTag = scheme.abilityType
       ? `<span class="car-ability-tag">${scheme.abilityIcon || '✦'} ${scheme.abilityName || 'SPECIAL'}${scheme.abilityDesc ? `: ${scheme.abilityDesc}` : ''}</span>`
@@ -392,6 +396,10 @@ export function renderCarPicker() {
       </span>
     `;
 
+    if (!unlocked) {
+      const reason = getCarUnlockReason(gateProgress(), CAR_SCHEMES, scheme);
+      markLocked(btn, scheme.name, reason);
+    }
     btn.addEventListener('click', () => {
       if (!unlocked) return;
       selectPlayerCarScheme(idx, true);
@@ -401,7 +409,7 @@ export function renderCarPicker() {
 
   if (prevCarIdx !== undefined) {
     const restore = dom.carPickerEl.querySelector(`button[data-car-idx="${prevCarIdx}"]`);
-    if (restore && !restore.disabled) restore.focus();
+    if (restore && restore.getAttribute('aria-disabled') !== 'true') restore.focus();
   }
 }
 
@@ -569,6 +577,7 @@ export function openMainMenu(step = 'map', preferredTierTab = null) {
     r.frozenTimer = 0;
     r.spinTimer = 0;
     r.spinAngle = 0;
+    r.spinDuration = 0; r.spinLeftPrev = 0; r.hitBounceTimer = 0; r.hitLift = 0; r.launchTimer = 0; r.launchTarget = 0;
     r.phantomTimer = 0;
     r.superOverdriveTimer = 0;
     r.hopTimer = 0;
@@ -971,12 +980,21 @@ export function populateAdminControls() {
   dom.adminCarSelectEl.value = String(state.selectedCarIdx);
 }
 
-export function setAdminMode(enabled) {
-  // Block Admin Mode in Online 2P to prevent live WebRTC cheating / desync!
-  if (enabled && state.mpMode === 'online2p') {
-    setCaption('ADMIN BLOCKED', 'DISABLED IN ONLINE 2P', 2.4);
-    return;
+// Cheat buttons (full nitro, lap 3, win, quick race) would desync online races, so disable them there
+export function syncAdminBar() {
+  const online = state.mpMode === 'online2p';
+  for (const id of ['admin-race-btn', 'admin-full-q', 'admin-full-nitro', 'admin-lap3', 'admin-win']) {
+    const btn = document.getElementById(id);
+    if (!btn) continue;
+    btn.disabled = online;
+    btn.title = online ? 'Not available in online rooms (admin unlocks still apply)' : '';
   }
+  if (dom.adminCarSelectEl) dom.adminCarSelectEl.disabled = online;
+  if (dom.adminTrackSelectEl) dom.adminTrackSelectEl.disabled = online;
+}
+
+export function setAdminMode(enabled) {
+  // Online, admin mode only unlocks tracks and cars; the in-race cheat buttons stay off (see syncAdminBar)
   state.adminMode = enabled;
   if (enabled) {
     state.sessionTaintedByAdmin = true;
@@ -1000,6 +1018,7 @@ export function setAdminMode(enabled) {
     }
   }
   if (dom.adminBarEl) dom.adminBarEl.hidden = !enabled;
+  syncAdminBar();
   renderGpPicker();
   renderCoursePicker();
   renderCarPicker();
