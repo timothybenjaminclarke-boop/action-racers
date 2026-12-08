@@ -6,7 +6,6 @@ export const DRIVE_CLASSES = {
   drift: { icon: '🌀', label: 'DRIFTER', desc: 'Best grip and drift, lower top speed' },
   heavy: { icon: '🛡', label: 'BRUISER', desc: 'Heavy: shrugs off bumps, slow off the line' },
 };
-export const DRIVE_CLASS_ORDER = ['allround', 'speed', 'drift', 'heavy'];
 
 export const ABILITY_VERBS = {
   nitro_refill: 'Refill nitro',

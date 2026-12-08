@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { updateBlackHoleVisual } from './track/blackHole.js';
-import { buildAmbience, updateAmbience } from './fx/ambience.js';
+import { buildAmbience, updateAmbience, clearAmbienceFlash } from './fx/ambience.js';
 import { HOP_DURATION } from './config/constants.js';
 import { COURSES, GRAND_PRIXS, INTRO_COURSE } from './data/courses.js';
 import { CAR_SCHEMES, RACER_DEFS } from './data/vehicles.js';
@@ -29,6 +29,7 @@ import {
   worldGroup,
   disposeObject3D,
   camera,
+  cameraP2,
 } from './rendering/scene.js';
 import { getThemeTextures, boostPadTexture } from './rendering/textures.js';
 import {
@@ -813,6 +814,7 @@ function setPaused(paused) {
   if (paused && state.gameState === 'racing') {
     state.gameState = 'paused';
     _pauseFrameRendered = false;
+    clearAmbienceFlash(); // don't freeze the paused frame mid-lightning
     clearAllInputs();
     dom.pauseOverlay.hidden = false;
     // Help + audio now live inside the pause menu, so the corner bar stays hidden (it used to
@@ -1042,6 +1044,7 @@ dom.carTierTabsEl?.querySelectorAll('button[data-class]').forEach((btn) => {
   btn.addEventListener('click', () => {
     sound.init();
     state.selectedCarClassTab = btn.dataset.class;
+    state.garageFilterChosen = true; // the player just picked this filter, so honour it
     renderCarPicker();
   });
 });
@@ -1599,7 +1602,7 @@ function animate() {
     sound.updateContinuous(0, false, false, false);
   }
 
-  updateAmbience(dt, camera);
+  updateAmbience(dt, camera, isLocal2P() ? cameraP2 : null);
   // Single unified multisampled EffectComposer render pass handles BOTH 1P (MSAA + Bloom) & Local 2P (Bloom + OutputPass)!
   composer.render();
 }
