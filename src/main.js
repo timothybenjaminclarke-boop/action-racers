@@ -1035,10 +1035,10 @@ document.getElementById('btn-to-car-select')?.addEventListener('click', () => {
 });
 document.getElementById('btn-car-back')?.addEventListener('click', () => { sound.init(); setMenuStep('map'); });
 
-dom.carTierTabsEl?.querySelectorAll('button[data-tier]').forEach((btn) => {
+dom.carTierTabsEl?.querySelectorAll('button[data-class]').forEach((btn) => {
   btn.addEventListener('click', () => {
     sound.init();
-    state.selectedCarTierTab = Number(btn.dataset.tier);
+    state.selectedCarClassTab = btn.dataset.class;
     renderCarPicker();
   });
 });
@@ -1049,8 +1049,6 @@ dom.p2GarageTabsEl?.querySelectorAll('button[data-slot]').forEach((btn) => {
     sound.init();
     state.garageActiveSlot = Number(btn.dataset.slot);
     positionGarageShowroom();
-    const activeIdx = state.garageActiveSlot === 1 ? state.selectedCarIdxP2 : state.selectedCarIdx;
-    state.selectedCarTierTab = CAR_SCHEMES[activeIdx]?.tier || 0;
     renderCarPicker();
   });
 });

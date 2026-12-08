@@ -4,6 +4,7 @@ export const CAR_SCHEMES = [
   // TIER 0: STARTER CLASS (Comet unlocked from start; win with previous cars to unlock Wedge & Streak!)
   {
     id: 'comet',
+    driveClass: 'allround',
     bodyType: 'comet',
     tier: 0,
     tierSlot: 0,
@@ -18,6 +19,7 @@ export const CAR_SCHEMES = [
   },
   {
     id: 'gotham',
+    driveClass: 'heavy',
     bodyType: 'gotham',
     tier: 0,
     tierSlot: 1,
@@ -32,6 +34,7 @@ export const CAR_SCHEMES = [
   },
   {
     id: 'streak',
+    driveClass: 'drift',
     bodyType: 'streak',
     tier: 0,
     tierSlot: 2,
@@ -51,6 +54,7 @@ export const CAR_SCHEMES = [
   // TIER 1: PRO CLASS (Trident unlocked by winning GP 1; Chariot & Lantern unlock by winning with Starter tier cars!)
   {
     id: 'trident',
+    driveClass: 'drift',
     bodyType: 'trident',
     tier: 1,
     tierSlot: 0,
@@ -65,6 +69,7 @@ export const CAR_SCHEMES = [
   },
   {
     id: 'chariot',
+    driveClass: 'speed',
     bodyType: 'chariot',
     tier: 1,
     tierSlot: 1,
@@ -79,6 +84,7 @@ export const CAR_SCHEMES = [
   },
   {
     id: 'lantern',
+    driveClass: 'allround',
     bodyType: 'lantern',
     tier: 1,
     tierSlot: 2,
@@ -99,6 +105,7 @@ export const CAR_SCHEMES = [
   // TIER 2: LEGEND CLASS (Solar Nova unlocked by winning GP 2; Omega & Orbital Phantom unlock via Pro tier wins!)
   {
     id: 'solarnova',
+    driveClass: 'speed',
     bodyType: 'solarnova',
     tier: 2,
     tierSlot: 0,
@@ -113,6 +120,7 @@ export const CAR_SCHEMES = [
   },
   {
     id: 'omega',
+    driveClass: 'heavy',
     bodyType: 'omega',
     tier: 2,
     tierSlot: 1,
@@ -127,6 +135,7 @@ export const CAR_SCHEMES = [
   },
   {
     id: 'watchtower',
+    driveClass: 'drift',
     bodyType: 'watchtower',
     tier: 2,
     tierSlot: 2,
@@ -141,11 +150,12 @@ export const CAR_SCHEMES = [
     swatches: ['#4a148c', '#00e5ff', '#ff00a8'],
     livery: { body: 0x4a148c, accent: PALETTE.cyan, neon: 0xff00a8, canopy: 0x00e5ff, canopyEmissive: 0x0066aa },
     pips: { spd: 6, acc: 6, hnd: 6, drf: 6 },
-    stats: { topSpeedMult: 1.30, accelMult: 1.54, steerMult: 1.58, driftChargeMult: 1.68, nitroBurnMult: 0.52, boostMult: 1.30, weight: 1.15, scale: 1.10, hoverHeight: 0.45, enginePitch: 1.30 }
+    stats: { topSpeedMult: 1.22, accelMult: 1.54, steerMult: 1.58, driftChargeMult: 1.68, nitroBurnMult: 0.52, boostMult: 1.30, weight: 1.15, scale: 1.10, hoverHeight: 0.45, enginePitch: 1.30 }
   },
   // TIER 3: COSMIC CLASS (Valkyrie unlocked by winning GP 3; Reaper & Vanguard unlock via Legend tier wins!)
   {
     id: 'valkyrie',
+    driveClass: 'allround',
     bodyType: 'valkyrie',
     tier: 3,
     tierSlot: 0,
@@ -160,6 +170,7 @@ export const CAR_SCHEMES = [
   },
   {
     id: 'reaper',
+    driveClass: 'drift',
     bodyType: 'reaper',
     tier: 3,
     tierSlot: 1,
@@ -174,6 +185,7 @@ export const CAR_SCHEMES = [
   },
   {
     id: 'vanguard',
+    driveClass: 'heavy',
     bodyType: 'vanguard',
     tier: 3,
     tierSlot: 2,
@@ -193,6 +205,7 @@ export const CAR_SCHEMES = [
   // TIER 4: FINAL UNLOCKABLE SUPER CAR (Unlocked after winning ALL 4 GRAND PRIXS!)
   {
     id: 'hyperion',
+    driveClass: 'allround',
     bodyType: 'hyperion',
     tier: 4,
     tierSlot: 0,
