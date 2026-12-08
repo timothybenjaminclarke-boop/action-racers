@@ -18,6 +18,7 @@ import {
   isGpUnlocked,
   isCarUnlocked,
   getCarUnlockReason,
+  getSuperCarForCup,
   recordCarWin,
   recordTimeTrial,
   isCourseUnlocked,
@@ -833,6 +834,12 @@ export function showFinishScreen(getSortedRacersFn) {
           progressDirty = true;
         }
         if (!alreadyWon && gp.unlockText) unlockMessages.push(gp.unlockText);
+        const cupSuper = getSuperCarForCup(CAR_SCHEMES, gp.id);
+        if (!alreadyWon && cupSuper) unlockMessages.push(`NEW SUPER CAR: ${cupSuper.name}!`);
+        const finalCar = CAR_SCHEMES.find((s) => s.tier === 4);
+        if (!alreadyWon && finalCar && isCarUnlocked(state.progress, CAR_SCHEMES, finalCar, false)) {
+          unlockMessages.push(`ULTIMATE CAR UNLOCKED: ${finalCar.name}!`);
+        }
       }
 
       cupSorted.forEach((r, idx) => {

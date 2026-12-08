@@ -1,11 +1,13 @@
-// Driving classes shown in the garage: they describe how a car drives, not how far you've progressed.
-// Unlock progress is shown separately as stars (tier + 1).
+// Car types inside each league. Leagues (one per Grand Prix) step up in power; every league has one
+// car of each type. Unlock level shows as stars (league number).
 export const DRIVE_CLASSES = {
   allround: { icon: '⚖', label: 'ALL-ROUNDER', desc: 'Easy to drive, no weak spots' },
-  speed: { icon: '⚡', label: 'SPEEDSTER', desc: 'Fastest on straights, wide in corners' },
-  drift: { icon: '🌀', label: 'DRIFTER', desc: 'Best grip and drift, lower top speed' },
   heavy: { icon: '🛡', label: 'BRUISER', desc: 'Heavy: shrugs off bumps, slow off the line' },
+  drift: { icon: '🌀', label: 'DRIFTER', desc: 'Best grip and drift, lower top speed' },
+  super: { icon: '✦', label: 'SUPER-POWERED', desc: 'A touch stronger, plus a Q special power' },
 };
+// Garage column order inside each league
+export const LEAGUE_SLOTS = ['allround', 'heavy', 'drift', 'super'];
 
 export const ABILITY_VERBS = {
   nitro_refill: 'Refill nitro',
