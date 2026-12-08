@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { updateBlackHoleVisual } from './track/blackHole.js';
+import { buildAmbience, updateAmbience } from './fx/ambience.js';
 import { HOP_DURATION } from './config/constants.js';
 import { COURSES, GRAND_PRIXS, INTRO_COURSE } from './data/courses.js';
 import { CAR_SCHEMES, RACER_DEFS } from './data/vehicles.js';
@@ -27,6 +28,7 @@ import {
   abyssMat,
   worldGroup,
   disposeObject3D,
+  camera,
 } from './rendering/scene.js';
 import { getThemeTextures, boostPadTexture } from './rendering/textures.js';
 import {
@@ -553,6 +555,7 @@ function loadCourse(courseOrIndex) {
     starbattle: () => buildStarBattleDecor(course),
   };
   (decorBuilders[course.theme] || decorBuilders.metropolis)();
+  buildAmbience(course.theme, camera.position);
 
   // Pre-render static minimap cache once per course load
   rebuildMinimapBounds();
@@ -1596,6 +1599,7 @@ function animate() {
     sound.updateContinuous(0, false, false, false);
   }
 
+  updateAmbience(dt, camera);
   // Single unified multisampled EffectComposer render pass handles BOTH 1P (MSAA + Bloom) & Local 2P (Bloom + OutputPass)!
   composer.render();
 }
