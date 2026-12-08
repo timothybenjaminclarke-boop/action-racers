@@ -89,6 +89,6 @@ Everything is skippable, like Mario Kart.
 
 ## Decisions for Tim
 
-- The tone of the story: light and funny (Saturday-morning cartoon) or more epic?
+- **Decided 2026-12-08: light and funny** (Saturday-morning cartoon tone).
 - Whether the rivals should be named characters who show up in races, or exist only in the comic pages.
-- Whether flyovers play before every Grand Prix race or only the first time you see a track. Mario Kart plays them every time and lets you skip.
+- **Decided 2026-12-08: flyovers play before every race, skippable.** Built: `src/story/flyover.js`.

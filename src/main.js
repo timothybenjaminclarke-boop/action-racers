@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { updateBlackHoleVisual } from './track/blackHole.js';
 import { buildAmbience, updateAmbience, clearAmbienceFlash } from './fx/ambience.js';
+import { startFlyover, updateFlyover, skipFlyover, isFlyoverActive, cancelFlyover } from './story/flyover.js';
 import { HOP_DURATION } from './config/constants.js';
 import { COURSES, GRAND_PRIXS, INTRO_COURSE } from './data/courses.js';
 import { CAR_SCHEMES, RACER_DEFS } from './data/vehicles.js';
@@ -583,6 +584,8 @@ function startIntroTrack() {
 }
 
 function resetRace(useCarryoverGrid = false) {
+  cancelFlyover();
+  dom.hudEl.classList.remove('flyover-hud');
   clearAllInputs();
   if (document.activeElement && typeof document.activeElement.blur === 'function') {
     document.activeElement.blur();
@@ -804,6 +807,25 @@ function resetRace(useCarryoverGrid = false) {
       : (ttMode ? `Time trial on ${state.currentCourse.coverTitle}.` : `${state.currentCourse.coverTitle}. Starting ${ordinal(playerGridSlot)}.`)
   );
   snapCameraToPlayer();
+
+  // Pre-race flyover (every race, skippable). Not on the intro track or online, where players would
+  // drift out of sync. The countdown is held until the flyover ends or is skipped.
+  if (!introMode && !isOnline2P()) {
+    state.gameState = 'flyover';
+    dom.hudEl.classList.add('flyover-hud');
+    const gpLine = state.gpSession.active
+      ? `${GRAND_PRIXS[state.gpSession.gpIdx].name} · RACE ${state.gpSession.raceIdx + 1}/4`
+      : (ttMode ? 'TIME TRIAL' : '');
+    startFlyover(state.currentCourse, {
+      gpLine,
+      onDone: () => {
+        dom.hudEl.classList.remove('flyover-hud');
+        if (state.gameState !== 'flyover') return; // left the race meanwhile
+        state.gameState = 'countdown';
+        snapCameraToPlayer();
+      },
+    });
+  }
 }
 
 let _pauseFrameRendered = false;
@@ -1257,6 +1279,13 @@ setupInstructionsDialogLifecycle();
 window.addEventListener('keydown', (e) => {
   const code = e.code;
 
+  // Any key skips the pre-race flyover (modifier keys alone don't)
+  if (isFlyoverActive() && !['ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight'].includes(code)) {
+    e.preventDefault();
+    skipFlyover();
+    return;
+  }
+
   // Toggle Admin Mode via Ctrl+Shift+A / Alt+Shift+A
   if ((e.ctrlKey || e.altKey) && e.shiftKey && code === 'KeyA') {
     e.preventDefault();
@@ -1496,6 +1525,11 @@ function animate() {
     updateCamera(dt, state.totalTime);
     drawSpeedLines(0, state.totalTime, 0);
     sound.updateContinuous(0, false, false, false);
+  } else if (state.gameState === 'flyover') {
+    updateFlyover(dt, isLocal2P());
+    for (const r of state.racers) updateRacerTransform(r, dt);
+    drawSpeedLines(0, state.totalTime, 0);
+    sound.updateContinuous(0.08, false, false, true, getLocalPrimaryRacer()?.stats?.enginePitch || 1.0);
   } else if (state.gameState === 'countdown') {
     state.countdownTimer -= dt;
     const secLeft = Math.ceil(state.countdownTimer);
@@ -1645,5 +1679,8 @@ function animate() {
   // Single unified multisampled EffectComposer render pass handles BOTH 1P (MSAA + Bloom) & Local 2P (Bloom + OutputPass)!
   composer.render();
 }
+
+// Click / tap anywhere also skips the flyover
+window.addEventListener('pointerdown', () => { if (isFlyoverActive()) skipFlyover(); });
 
 animate();
