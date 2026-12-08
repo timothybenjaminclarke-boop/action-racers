@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { pipsFromStats, starsForTier, DRIVE_CLASSES } from '../src/utils/carClass.js';
+import { pipsFromStats, starsForTier, DRIVE_CLASSES, LEAGUE_SLOTS } from '../src/utils/carClass.js';
 import { CAR_SCHEMES } from '../src/data/vehicles.js';
 
 describe('car classes', () => {
@@ -18,6 +18,24 @@ describe('car classes', () => {
       return p.spd === 6 && p.acc === 6 && p.hnd === 6 && p.drf === 6;
     });
     expect(maxed.every((s) => s.tier === 4)).toBe(true);
+  });
+  it('every league has exactly one car of each type, and power climbs league by league', () => {
+    for (let t = 0; t < 4; t++) {
+      const types = CAR_SCHEMES.filter((c) => c.tier === t).map((c) => c.driveClass).sort();
+      expect(types, `league ${t + 1}`).toEqual([...LEAGUE_SLOTS].sort());
+      for (const cls of LEAGUE_SLOTS) {
+        if (t === 0) continue;
+        const now = CAR_SCHEMES.find((c) => c.tier === t && c.driveClass === cls).stats.topSpeedMult;
+        const before = CAR_SCHEMES.find((c) => c.tier === t - 1 && c.driveClass === cls).stats.topSpeedMult;
+        expect(now, `${cls} L${t + 1}`).toBeGreaterThan(before);
+      }
+    }
+  });
+  it('super-powered cars have a Q special and unlock with their own cup', () => {
+    for (const c of CAR_SCHEMES.filter((x) => x.driveClass === 'super' && x.tier < 4)) {
+      expect(c.abilityType, c.id).toBeTruthy();
+      expect(c.unlockGpId, c.id).toBeTruthy();
+    }
   });
   it('stars count up with tier', () => {
     expect(starsForTier(0)).toBe(1);

@@ -1157,7 +1157,7 @@ export const GRAND_PRIXS = [
     courseIndices: [0, 1, 5, 6], // Metropolis, Fortress, Gotham Loop, Midnight Carnival
     unlocksGp: 1,
     unlocksCarTier: 1,
-    unlockText: 'UNLOCKED: TITAN CUP + TRIDENT HYDRO!',
+    unlockText: 'UNLOCKED: TITAN CUP + LEAGUE 2 CARS!',
     logoBg: '#10245e',
     logoSvg: `<svg class="gp-logo-svg" viewBox="0 0 64 64" aria-hidden="true">
       <polygon points="10,8 54,8 60,24 32,58 4,24" fill="#ffea00" stroke="#05070f" stroke-width="4" stroke-linejoin="round"/>
@@ -1175,7 +1175,7 @@ export const GRAND_PRIXS = [
     courseIndices: [3, 2, 7, 8], // Sky-Spire, Monorail Junction, Updraft Canyon, Apokolips Forge
     unlocksGp: 2,
     unlocksCarTier: 2,
-    unlockText: 'UNLOCKED: COSMIC CUP + SOLAR NOVA!',
+    unlockText: 'UNLOCKED: COSMIC CUP + LEAGUE 3 CARS!',
     logoBg: '#36101f',
     logoSvg: `<svg class="gp-logo-svg" viewBox="0 0 64 64" aria-hidden="true">
       <path d="M8,46 L6,18 L20,28 L32,10 L44,28 L58,18 L56,46 Z" fill="#ffd740" stroke="#05070f" stroke-width="4" stroke-linejoin="round"/>
@@ -1195,7 +1195,7 @@ export const GRAND_PRIXS = [
     courseIndices: [4, 9, 10, 11], // Galactic Warpway, Speed Force, Storm Coast, Clocktower Harbour
     unlocksGp: 3,
     unlocksCarTier: 3,
-    unlockText: 'UNLOCKED: INFINITY CUP + NOVA VALKYRIE!',
+    unlockText: 'UNLOCKED: INFINITY CUP + LEAGUE 4 CARS!',
     logoBg: '#1c0a3d',
     logoSvg: `<svg class="gp-logo-svg" viewBox="0 0 64 64" aria-hidden="true">
       <ellipse cx="32" cy="34" rx="27" ry="11" transform="rotate(-22 32 34)" fill="none" stroke="#00e5ff" stroke-width="5"/>
@@ -1215,7 +1215,7 @@ export const GRAND_PRIXS = [
     courseIndices: [12, 13, 14, 15], // Event Horizon, Asteroid Slalom, Wormhole Corkscrew, Star-Fleet Clash
     unlocksGp: null,
     unlocksCarTier: 4,
-    unlockText: 'ALL CUPS WON! UNLOCKED: HYPERION PRIME!',
+    unlockText: 'ALL 4 CUPS WON! WIN A RACE WITH EVERY CAR FOR HYPERION PRIME',
     logoBg: '#120526',
     logoSvg: `<svg class="gp-logo-svg" viewBox="0 0 64 64" aria-hidden="true">
       <path d="M5,24 L20,16 L24,32 L20,48 L5,40 L12,32 Z" fill="#00e5ff" stroke="#05070f" stroke-width="3" stroke-linejoin="round"/>

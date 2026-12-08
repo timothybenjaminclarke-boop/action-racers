@@ -30,7 +30,7 @@ export const CAR_SCHEMES = [
     swatches: ['#202330', '#ffca28', '#ff6d00'],
     livery: { body: 0x222536, accent: 0xffca28, neon: 0xff6d00, canopy: 0xffd740, canopyEmissive: 0x664400 },
     pips: { spd: 4, acc: 1, hnd: 2, drf: 2 },
-    stats: { topSpeedMult: 1.12, accelMult: 0.72, steerMult: 0.76, driftChargeMult: 0.78, nitroBurnMult: 0.90, boostMult: 1.08, weight: 1.85, scale: 1.18, hoverHeight: 0, enginePitch: 0.72 }
+    stats: { topSpeedMult: 1.06, accelMult: 0.75, steerMult: 0.78, driftChargeMult: 0.80, nitroBurnMult: 0.90, boostMult: 1.08, weight: 1.85, scale: 1.18, hoverHeight: 0, enginePitch: 0.72 }
   },
   {
     id: 'streak',
@@ -38,10 +38,6 @@ export const CAR_SCHEMES = [
     bodyType: 'streak',
     tier: 0,
     tierSlot: 2,
-    abilityType: 'nitro_refill',
-    abilityIcon: '⚡',
-    abilityName: 'NITRO REFILL',
-    abilityDesc: '[Q] +55% NITRO',
     name: 'CENTRAL STREAK',
     code: '#03',
     role: 'F1 APEX DRIFTER',
@@ -49,7 +45,7 @@ export const CAR_SCHEMES = [
     swatches: ['#e53935', '#ffea00', '#ffffff'],
     livery: { body: 0xe53935, accent: PALETTE.yellow, neon: 0xfff59d, canopy: 0xffea00 },
     pips: { spd: 2, acc: 5, hnd: 5, drf: 5 },
-    stats: { topSpeedMult: 0.88, accelMult: 1.48, steerMult: 1.48, driftChargeMult: 1.55, nitroBurnMult: 1.04, boostMult: 0.96, weight: 0.65, scale: 0.90, hoverHeight: 0, enginePitch: 1.38 }
+    stats: { topSpeedMult: 0.92, accelMult: 1.10, steerMult: 1.20, driftChargeMult: 1.25, nitroBurnMult: 1.04, boostMult: 0.96, weight: 0.65, scale: 0.90, hoverHeight: 0, enginePitch: 1.38 }
   },
   // TIER 1: PRO CLASS (Trident unlocked by winning GP 1; Chariot & Lantern unlock by winning with Starter tier cars!)
   {
@@ -57,7 +53,7 @@ export const CAR_SCHEMES = [
     driveClass: 'drift',
     bodyType: 'trident',
     tier: 1,
-    tierSlot: 0,
+    tierSlot: 2,
     name: 'TRIDENT HYDRO',
     code: '#04',
     role: 'TWIN-HULL DRIFT ACE',
@@ -65,14 +61,14 @@ export const CAR_SCHEMES = [
     swatches: ['#00838f', '#ffea00', '#00e5ff'],
     livery: { body: 0x00838f, accent: PALETTE.yellow, neon: PALETTE.cyan, canopy: 0x64ffda },
     pips: { spd: 4, acc: 5, hnd: 6, drf: 6 },
-    stats: { topSpeedMult: 1.10, accelMult: 1.42, steerMult: 1.56, driftChargeMult: 1.65, nitroBurnMult: 0.78, boostMult: 1.10, weight: 0.90, scale: 1.06, hoverHeight: 0, enginePitch: 1.24 }
+    stats: { topSpeedMult: 1.04, accelMult: 1.26, steerMult: 1.36, driftChargeMult: 1.43, nitroBurnMult: 0.78, boostMult: 1.10, weight: 0.90, scale: 1.06, hoverHeight: 0, enginePitch: 1.24 }
   },
   {
     id: 'chariot',
-    driveClass: 'speed',
+    driveClass: 'allround',
     bodyType: 'chariot',
     tier: 1,
-    tierSlot: 1,
+    tierSlot: 0,
     name: 'AMAZON CHARIOT',
     code: '#05',
     role: 'WINGED SPEED GT',
@@ -80,14 +76,15 @@ export const CAR_SCHEMES = [
     swatches: ['#1565c0', '#ffd740', '#ff1744'],
     livery: { body: 0x1565c0, accent: 0xffd740, neon: PALETTE.crimson, canopy: 0x80d8ff },
     pips: { spd: 5, acc: 4, hnd: 3, drf: 4 },
-    stats: { topSpeedMult: 1.24, accelMult: 1.10, steerMult: 0.96, driftChargeMult: 1.04, nitroBurnMult: 0.82, boostMult: 1.20, weight: 1.25, scale: 1.08, hoverHeight: 0, enginePitch: 0.94 }
+    stats: { topSpeedMult: 1.12, accelMult: 1.16, steerMult: 1.16, driftChargeMult: 1.18, nitroBurnMult: 0.82, boostMult: 1.20, weight: 1.25, scale: 1.08, hoverHeight: 0, enginePitch: 0.94 }
   },
   {
     id: 'lantern',
-    driveClass: 'allround',
+    driveClass: 'super',
+    unlockGpId: 'titan', // win this league's own cup to unlock
     bodyType: 'lantern',
     tier: 1,
-    tierSlot: 2,
+    tierSlot: 3,
     abilityType: 'boost_hop',
     abilityIcon: '⟰',
     abilityName: 'TACTICAL JUMP',
@@ -100,12 +97,12 @@ export const CAR_SCHEMES = [
     swatches: ['#00c853', '#05070f', '#69f0ae'],
     livery: { body: 0x00c853, accent: 0x111a14, neon: 0x69f0ae, canopy: 0xb9f6ca, canopyEmissive: 0x00aa44 },
     pips: { spd: 5, acc: 5, hnd: 5, drf: 5 },
-    stats: { topSpeedMult: 1.16, accelMult: 1.36, steerMult: 1.26, driftChargeMult: 1.35, nitroBurnMult: 0.48, boostMult: 1.24, weight: 1.00, scale: 1.05, hoverHeight: 0.55, enginePitch: 1.16 }
+    stats: { topSpeedMult: 1.15, accelMult: 1.21, steerMult: 1.18, driftChargeMult: 1.23, nitroBurnMult: 0.48, boostMult: 1.24, weight: 1.00, scale: 1.05, hoverHeight: 0.55, enginePitch: 1.16 }
   },
   // TIER 2: LEGEND CLASS (Solar Nova unlocked by winning GP 2; Omega & Orbital Phantom unlock via Pro tier wins!)
   {
     id: 'solarnova',
-    driveClass: 'speed',
+    driveClass: 'allround',
     bodyType: 'solarnova',
     tier: 2,
     tierSlot: 0,
@@ -116,7 +113,7 @@ export const CAR_SCHEMES = [
     swatches: ['#ffea00', '#ff1744', '#fff4d6'],
     livery: { body: PALETTE.yellow, accent: PALETTE.crimson, neon: PALETTE.cream, canopy: 0xffffff },
     pips: { spd: 6, acc: 5, hnd: 4, drf: 4 },
-    stats: { topSpeedMult: 1.36, accelMult: 1.32, steerMult: 1.02, driftChargeMult: 1.16, nitroBurnMult: 0.64, boostMult: 1.34, weight: 1.05, scale: 1.12, hoverHeight: 0, enginePitch: 1.18 }
+    stats: { topSpeedMult: 1.24, accelMult: 1.32, steerMult: 1.32, driftChargeMult: 1.36, nitroBurnMult: 0.64, boostMult: 1.34, weight: 1.05, scale: 1.12, hoverHeight: 0, enginePitch: 1.18 }
   },
   {
     id: 'omega',
@@ -131,14 +128,15 @@ export const CAR_SCHEMES = [
     swatches: ['#1d1114', '#ff5722', '#ffea00'],
     livery: { body: 0x26161b, accent: 0xff5722, neon: 0xff3d00, canopy: 0xffab40, canopyEmissive: 0xaa2200 },
     pips: { spd: 6, acc: 5, hnd: 3, drf: 5 },
-    stats: { topSpeedMult: 1.28, accelMult: 1.24, steerMult: 0.88, driftChargeMult: 1.18, nitroBurnMult: 0.44, boostMult: 1.30, weight: 2.30, scale: 1.32, hoverHeight: 0, enginePitch: 0.62 }
+    stats: { topSpeedMult: 1.30, accelMult: 1.07, steerMult: 1.10, driftChargeMult: 1.16, nitroBurnMult: 0.44, boostMult: 1.30, weight: 2.30, scale: 1.32, hoverHeight: 0, enginePitch: 0.62 }
   },
   {
     id: 'watchtower',
-    driveClass: 'drift',
+    driveClass: 'super',
+    unlockGpId: 'cosmic', // win this league's own cup to unlock
     bodyType: 'watchtower',
     tier: 2,
-    tierSlot: 2,
+    tierSlot: 3,
     abilityType: 'auto_item',
     abilityIcon: '★',
     abilityName: 'AUTO-ITEM',
@@ -150,7 +148,7 @@ export const CAR_SCHEMES = [
     swatches: ['#4a148c', '#00e5ff', '#ff00a8'],
     livery: { body: 0x4a148c, accent: PALETTE.cyan, neon: 0xff00a8, canopy: 0x00e5ff, canopyEmissive: 0x0066aa },
     pips: { spd: 6, acc: 6, hnd: 6, drf: 6 },
-    stats: { topSpeedMult: 1.22, accelMult: 1.54, steerMult: 1.58, driftChargeMult: 1.68, nitroBurnMult: 0.52, boostMult: 1.30, weight: 1.15, scale: 1.10, hoverHeight: 0.45, enginePitch: 1.30 }
+    stats: { topSpeedMult: 1.27, accelMult: 1.37, steerMult: 1.34, driftChargeMult: 1.41, nitroBurnMult: 0.52, boostMult: 1.30, weight: 1.15, scale: 1.10, hoverHeight: 0.45, enginePitch: 1.30 }
   },
   // TIER 3: COSMIC CLASS (Valkyrie unlocked by winning GP 3; Reaper & Vanguard unlock via Legend tier wins!)
   {
@@ -166,14 +164,14 @@ export const CAR_SCHEMES = [
     swatches: ['#1a237e', '#ffea00', '#ff00a8'],
     livery: { body: 0x1a237e, accent: PALETTE.yellow, neon: 0xff00a8, canopy: 0x00e5ff, canopyEmissive: 0x0077aa },
     pips: { spd: 6, acc: 6, hnd: 6, drf: 6 },
-    stats: { topSpeedMult: 1.38, accelMult: 1.56, steerMult: 1.52, driftChargeMult: 1.64, nitroBurnMult: 0.48, boostMult: 1.36, weight: 1.12, scale: 1.08, hoverHeight: 0.35, enginePitch: 1.26 }
+    stats: { topSpeedMult: 1.36, accelMult: 1.48, steerMult: 1.48, driftChargeMult: 1.54, nitroBurnMult: 0.48, boostMult: 1.36, weight: 1.12, scale: 1.08, hoverHeight: 0.35, enginePitch: 1.26 }
   },
   {
     id: 'reaper',
     driveClass: 'drift',
     bodyType: 'reaper',
     tier: 3,
-    tierSlot: 1,
+    tierSlot: 2,
     name: 'VOID REAPER',
     code: '#11',
     role: 'SINGULARITY DRIFT ACE',
@@ -181,14 +179,15 @@ export const CAR_SCHEMES = [
     swatches: ['#1c0a38', '#a855f7', '#00e5ff'],
     livery: { body: 0x240b4d, accent: 0xa855f7, neon: PALETTE.cyan, canopy: 0xe040fb, canopyEmissive: 0x6a0080 },
     pips: { spd: 5, acc: 6, hnd: 6, drf: 6 },
-    stats: { topSpeedMult: 1.34, accelMult: 1.64, steerMult: 1.70, driftChargeMult: 1.82, nitroBurnMult: 0.50, boostMult: 1.34, weight: 0.96, scale: 1.04, hoverHeight: 0, enginePitch: 1.34 }
+    stats: { topSpeedMult: 1.28, accelMult: 1.58, steerMult: 1.68, driftChargeMult: 1.79, nitroBurnMult: 0.50, boostMult: 1.34, weight: 0.96, scale: 1.04, hoverHeight: 0, enginePitch: 1.34 }
   },
   {
     id: 'vanguard',
-    driveClass: 'heavy',
+    driveClass: 'super',
+    unlockGpId: 'infinity', // win this league's own cup to unlock
     bodyType: 'vanguard',
     tier: 3,
-    tierSlot: 2,
+    tierSlot: 3,
     abilityType: 'laser_eye',
     abilityIcon: '◉',
     abilityName: 'LASER BLINK',
@@ -200,12 +199,78 @@ export const CAR_SCHEMES = [
     swatches: ['#880e2f', '#ffd740', '#00e676'],
     livery: { body: 0x880e2f, accent: 0xffd740, neon: PALETTE.emerald, canopy: 0x69f0ae, canopyEmissive: 0x007733 },
     pips: { spd: 6, acc: 5, hnd: 4, drf: 5 },
-    stats: { topSpeedMult: 1.44, accelMult: 1.36, steerMult: 1.06, driftChargeMult: 1.24, nitroBurnMult: 0.42, boostMult: 1.42, weight: 2.55, scale: 1.24, hoverHeight: 0, enginePitch: 0.64 }
+    stats: { topSpeedMult: 1.39, accelMult: 1.53, steerMult: 1.50, driftChargeMult: 1.59, nitroBurnMult: 0.42, boostMult: 1.42, weight: 2.55, scale: 1.24, hoverHeight: 0, enginePitch: 0.64 }
+  },
+  // NEW LEAGUE CARS (appended so existing car indices stay stable)
+  {
+    id: 'sparkrunner',
+    driveClass: 'super',
+    unlockGpId: 'justice', // win this league's own cup to unlock
+    bodyType: 'sparkrunner',
+    tier: 0,
+    tierSlot: 3,
+    abilityType: 'nitro_refill',
+    abilityIcon: '⚡',
+    abilityName: 'NITRO REFILL',
+    abilityDesc: '[Q] +55% NITRO',
+    name: 'SPARK RUNNER',
+    code: '#14',
+    role: 'NITRO HOT-ROD',
+    mapColor: '#76ff03',
+    swatches: ['#2e7d32', '#ffea00', '#76ff03'],
+    livery: { body: 0x1b5e20, accent: PALETTE.yellow, neon: 0x76ff03, canopy: 0xccff90, canopyEmissive: 0x33691e },
+    pips: { spd: 3, acc: 3, hnd: 3, drf: 3 },
+    stats: { topSpeedMult: 1.03, accelMult: 1.05, steerMult: 1.02, driftChargeMult: 1.05, nitroBurnMult: 1.00, boostMult: 1.06, weight: 0.95, scale: 0.98, hoverHeight: 0, enginePitch: 1.22 }
+  },
+  {
+    id: 'ironclad',
+    driveClass: 'heavy',
+    bodyType: 'ironclad',
+    tier: 1,
+    tierSlot: 1,
+    name: 'IRONCLAD HAULER',
+    code: '#15',
+    role: 'ARMOURED OFF-ROADER',
+    mapColor: '#ff9100',
+    swatches: ['#3e2723', '#ff9100', '#ffd740'],
+    livery: { body: 0x3e2723, accent: 0xff9100, neon: 0xffd740, canopy: 0xffcc80, canopyEmissive: 0x8d4b00 },
+    pips: { spd: 3, acc: 3, hnd: 3, drf: 3 },
+    stats: { topSpeedMult: 1.18, accelMult: 0.91, steerMult: 0.94, driftChargeMult: 0.98, nitroBurnMult: 0.80, boostMult: 1.14, weight: 2.05, scale: 1.2, hoverHeight: 0, enginePitch: 0.68 }
+  },
+  {
+    id: 'manta',
+    driveClass: 'drift',
+    bodyType: 'manta',
+    tier: 2,
+    tierSlot: 2,
+    name: 'RIPTIDE MANTA',
+    code: '#16',
+    role: 'HOVER WING DRIFTER',
+    mapColor: '#1de9b6',
+    swatches: ['#004d40', '#1de9b6', '#e040fb'],
+    livery: { body: 0x00695c, accent: 0x1de9b6, neon: 0xe040fb, canopy: 0xa7ffeb, canopyEmissive: 0x00bfa5 },
+    pips: { spd: 3, acc: 3, hnd: 3, drf: 3 },
+    stats: { topSpeedMult: 1.16, accelMult: 1.42, steerMult: 1.52, driftChargeMult: 1.61, nitroBurnMult: 0.56, boostMult: 1.28, weight: 0.85, scale: 1.04, hoverHeight: 0.4, enginePitch: 1.32 }
+  },
+  {
+    id: 'colossus',
+    driveClass: 'heavy',
+    bodyType: 'colossus',
+    tier: 3,
+    tierSlot: 1,
+    name: 'COLOSSUS CRAWLER',
+    code: '#17',
+    role: 'COSMIC SIEGE CRAWLER',
+    mapColor: '#ffab40',
+    swatches: ['#263238', '#ffab40', '#40c4ff'],
+    livery: { body: 0x263238, accent: 0xffab40, neon: 0x40c4ff, canopy: 0x80d8ff, canopyEmissive: 0x0277bd },
+    pips: { spd: 3, acc: 3, hnd: 3, drf: 3 },
+    stats: { topSpeedMult: 1.42, accelMult: 1.23, steerMult: 1.26, driftChargeMult: 1.34, nitroBurnMult: 0.44, boostMult: 1.40, weight: 2.7, scale: 1.26, hoverHeight: 0, enginePitch: 0.58 }
   },
   // TIER 4: FINAL UNLOCKABLE SUPER CAR (Unlocked after winning ALL 4 GRAND PRIXS!)
   {
     id: 'hyperion',
-    driveClass: 'allround',
+    driveClass: 'super',
     bodyType: 'hyperion',
     tier: 4,
     tierSlot: 0,

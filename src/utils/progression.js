@@ -164,34 +164,40 @@ export function isCarTierUnlocked(progress, tier, adminMode = false) {
   return tier <= progress.unlockedCarTierMax;
 }
 
-function getSchemeSlot(scheme) {
-  return scheme.tierSlot !== undefined ? scheme.tierSlot : (scheme.tierPos || 0);
+const CUP_NAMES = { justice: 'Justice Cup', titan: 'Titan Cup', cosmic: 'Cosmic Cup', infinity: 'Infinity Cup' };
+const TIER_GATE_CUP = ['', 'justice', 'titan', 'cosmic']; // the cup that opens each league
+const cupName = (id) => CUP_NAMES[id] || 'the previous cup';
+
+function allOtherCarsWon(progress, carSchemes, scheme) {
+  return carSchemes.every((s) => s.id === scheme.id || Boolean(progress.wonCars[s.id]));
 }
 
+/**
+ * Leagues: winning the previous cup opens a league's All-Rounder, Bruiser and Drifter; winning that
+ * league's own cup unlocks its Super-Powered car. The final super car needs all 4 cups plus a race
+ * win with every other car.
+ */
 export function isCarUnlocked(progress, carSchemes, scheme, adminMode = false) {
   if (adminMode) return true;
   if (!progress.introCompleted) return false;
-  if (scheme.tier === 4) return progress.wonGps.length >= 4;
+  if (scheme.tier === 4) return progress.wonGps.length >= 4 && allOtherCarsWon(progress, carSchemes, scheme);
   if (!isCarTierUnlocked(progress, scheme.tier, false)) return false;
-  const slot = getSchemeSlot(scheme);
-  if (slot === 0) return true;
-  const tierCars = getTierCars(carSchemes, scheme.tier);
-  const prevCar = tierCars.find((s) => getSchemeSlot(s) === slot - 1);
-  return prevCar ? Boolean(progress.wonCars[prevCar.id]) : true;
+  if (scheme.unlockGpId) return progress.wonGps.includes(scheme.unlockGpId);
+  return true;
 }
 
 export function getCarUnlockReason(progress, carSchemes, scheme) {
   if (!progress.introCompleted) return 'Finish the intro track to unlock';
-  if (scheme.tier === 4) return `Win all 4 cups to unlock (${progress.wonGps.length}/4)`;
-  if (!isCarTierUnlocked(progress, scheme.tier, false)) {
-    const cupReq = scheme.tier === 1 ? 'Justice Cup' : scheme.tier === 2 ? 'Titan Cup' : 'Cosmic Cup';
-    return `Win the ${cupReq} to unlock`;
+  if (scheme.tier === 4) {
+    const others = carSchemes.filter((s) => s.id !== scheme.id);
+    const won = others.filter((s) => progress.wonCars[s.id]).length;
+    return `Win all 4 cups (${progress.wonGps.length}/4) and a race with every other car (${won}/${others.length})`;
   }
-  const slot = getSchemeSlot(scheme);
-  if (slot > 0) {
-    const tierCars = getTierCars(carSchemes, scheme.tier);
-    const prevCar = tierCars.find((s) => getSchemeSlot(s) === slot - 1);
-    return prevCar ? `Win a race with ${prevCar.name} to unlock` : 'Locked';
+  if (!isCarTierUnlocked(progress, scheme.tier, false)) {
+    return `Win the ${cupName(TIER_GATE_CUP[scheme.tier])} to open League ${scheme.tier + 1}`;
+  }
+  if (scheme.unlockGpId && !progress.wonGps.includes(scheme.unlockGpId)) {
+    return `Win the ${cupName(scheme.unlockGpId)} to unlock this Super car`;
   }
   return '';
 }
@@ -201,14 +207,18 @@ export function recordCarWin(progress, carSchemes, carId, { adminMode = false, s
   if (progress.wonCars[carId]) return null;
   const scheme = carSchemes.find((s) => s.id === carId);
   if (!scheme) return null;
+  const finalCar = carSchemes.find((s) => s.tier === 4);
+  const finalWasLocked = finalCar ? !isCarUnlocked(progress, carSchemes, finalCar, false) : false;
   progress.wonCars[carId] = true;
-  const slot = getSchemeSlot(scheme);
-  const tierCars = getTierCars(carSchemes, scheme.tier);
-  const nextCar = tierCars.find((s) => getSchemeSlot(s) === slot + 1);
-  if (nextCar && isCarUnlocked(progress, carSchemes, nextCar, false)) {
-    return `NEW VEHICLE UNLOCKED: ${nextCar.name.toUpperCase()}!`;
+  if (finalCar && finalWasLocked && isCarUnlocked(progress, carSchemes, finalCar, false)) {
+    return `ULTIMATE CAR UNLOCKED: ${finalCar.name.toUpperCase()}!`;
   }
   return null;
+}
+
+/** Super car that winning this cup unlocks (or null). */
+export function getSuperCarForCup(carSchemes, gpId) {
+  return carSchemes.find((s) => s.unlockGpId === gpId) || null;
 }
 
 export function recordTimeTrial(

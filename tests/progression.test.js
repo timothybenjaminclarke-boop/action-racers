@@ -7,6 +7,8 @@ import {
   recordCarWin,
   recordTimeTrial,
   isGpUnlocked,
+  getCarUnlockReason,
+  getSuperCarForCup,
 } from '../src/utils/progression.js';
 import { COURSES, GRAND_PRIXS } from '../src/data/courses.js';
 import { CAR_SCHEMES } from '../src/data/vehicles.js';
@@ -19,7 +21,7 @@ function makeMemoryStorage(initial = {}) {
   };
 }
 
-describe('Progression Persistence, Intro Unlock Gate, Real CAR_SCHEMES tierSlot & Privacy-Mode Safety', () => {
+describe('Progression Persistence, Intro Unlock Gate, League Unlocks & Privacy-Mode Safety', () => {
   it('safely handles corrupt JSON, strict privacy SecurityError, and unknown IDs', () => {
     const badStorage = makeMemoryStorage({ actionRacersProgress_v2: '{not-valid-json' });
     const def = loadProgress(COURSES, GRAND_PRIXS, CAR_SCHEMES, badStorage);
@@ -57,52 +59,68 @@ describe('Progression Persistence, Intro Unlock Gate, Real CAR_SCHEMES tierSlot 
     expect(clean.wonCars).toEqual({ [firstCarId]: true });
   });
 
-  it('gates first Grand Prix and first car behind Intro Track completion, then enforces tierSlot progression', () => {
+  it('gates the first league behind the intro, then unlocks leagues by cups and super cars by their own cup', () => {
     const storage = makeMemoryStorage();
     const prog = loadProgress(COURSES, GRAND_PRIXS, CAR_SCHEMES, storage);
-    const tier0 = CAR_SCHEMES.filter((c) => c.tier === 0);
-    const car0 = tier0.find((c) => c.tierSlot === 0);
-    const car1 = tier0.find((c) => c.tierSlot === 1);
-    const car2 = tier0.find((c) => c.tierSlot === 2);
+    const league = (t) => CAR_SCHEMES.filter((c) => c.tier === t);
+    const basics0 = league(0).filter((c) => !c.unlockGpId);
+    const super0 = league(0).find((c) => c.unlockGpId);
+    const basics1 = league(1).filter((c) => !c.unlockGpId);
+    const finalCar = CAR_SCHEMES.find((c) => c.tier === 4);
 
-    // Fresh player has not completed the intro track yet: GP 1 and Car 1 are locked until intro completes
+    // Fresh player: everything locked until the intro is done; admin bypasses
     expect(prog.introCompleted).toBe(false);
     expect(isGpUnlocked(prog, 0, false)).toBe(false);
-    expect(isCarUnlocked(prog, CAR_SCHEMES, car0, false)).toBe(false);
-    // Admin mode still bypasses locks
+    expect(isCarUnlocked(prog, CAR_SCHEMES, basics0[0], false)).toBe(false);
     expect(isGpUnlocked(prog, 0, true)).toBe(true);
-    expect(isCarUnlocked(prog, CAR_SCHEMES, car0, true)).toBe(true);
+    expect(isCarUnlocked(prog, CAR_SCHEMES, basics0[0], true)).toBe(true);
 
     // Admin-tainted session cannot complete intro
     expect(completeIntroTrack(prog, { sessionTaintedByAdmin: true })).toBe(false);
     expect(prog.introCompleted).toBe(false);
 
-    // Completing the intro track unlocks ONLY the first Grand Prix (Justice Cup) and first car (Krypton Comet)
+    // Intro done: League 1's three basic cars open; its Super car and League 2 stay locked
     expect(completeIntroTrack(prog)).toBe(true);
-    expect(prog.introCompleted).toBe(true);
     expect(isGpUnlocked(prog, 0, false)).toBe(true);
     expect(isGpUnlocked(prog, 1, false)).toBe(false);
-    expect(isCarUnlocked(prog, CAR_SCHEMES, car0, false)).toBe(true);
-    expect(isCarUnlocked(prog, CAR_SCHEMES, car1, false)).toBe(false);
-    expect(isCarUnlocked(prog, CAR_SCHEMES, car2, false)).toBe(false);
+    expect(basics0).toHaveLength(3);
+    for (const c of basics0) expect(isCarUnlocked(prog, CAR_SCHEMES, c, false)).toBe(true);
+    expect(isCarUnlocked(prog, CAR_SCHEMES, super0, false)).toBe(false);
+    expect(getCarUnlockReason(prog, CAR_SCHEMES, super0)).toContain('Justice Cup');
+    for (const c of basics1) expect(isCarUnlocked(prog, CAR_SCHEMES, c, false)).toBe(false);
 
-    // Tainted Admin session cannot unlock or save
-    expect(recordCarWin(prog, CAR_SCHEMES, car0.id, { sessionTaintedByAdmin: true })).toBeNull();
+    // Race wins no longer unlock cars (only the ultimate car counts them)
+    expect(recordCarWin(prog, CAR_SCHEMES, basics0[0].id, { sessionTaintedByAdmin: true })).toBeNull();
     expect(saveProgress(prog, { sessionTaintedByAdmin: true, storage })).toBe(false);
-    expect(isCarUnlocked(prog, CAR_SCHEMES, car1, false)).toBe(false);
+    expect(recordCarWin(prog, CAR_SCHEMES, basics0[0].id)).toBeNull();
+    expect(prog.wonCars[basics0[0].id]).toBe(true);
 
-    // Clean win with car0 unlocks car1 (not car2 yet)
-    const msg = recordCarWin(prog, CAR_SCHEMES, car0.id);
-    expect(msg).toContain(car1.name.toUpperCase());
-    expect(isCarUnlocked(prog, CAR_SCHEMES, car1, false)).toBe(true);
-    expect(isCarUnlocked(prog, CAR_SCHEMES, car2, false)).toBe(false);
+    // Winning the Justice Cup: League 1 Super + League 2 basics
+    prog.wonGps.push('justice');
+    prog.unlockedGpMax = 1;
+    prog.unlockedCarTierMax = 1;
+    expect(isCarUnlocked(prog, CAR_SCHEMES, super0, false)).toBe(true);
+    for (const c of basics1) expect(isCarUnlocked(prog, CAR_SCHEMES, c, false)).toBe(true);
+    expect(isCarUnlocked(prog, CAR_SCHEMES, league(1).find((c) => c.unlockGpId), false)).toBe(false);
+    expect(getSuperCarForCup(CAR_SCHEMES, 'justice')).toBe(super0);
+
+    // Ultimate car: all 4 cups AND a win with every other car
+    prog.wonGps = ['justice', 'titan', 'cosmic', 'infinity'];
+    prog.unlockedCarTierMax = 4;
+    expect(isCarUnlocked(prog, CAR_SCHEMES, finalCar, false)).toBe(false);
+    expect(getCarUnlockReason(prog, CAR_SCHEMES, finalCar)).toContain('every other car');
+    const others = CAR_SCHEMES.filter((c) => c.id !== finalCar.id);
+    others.slice(0, -1).forEach((c) => { prog.wonCars[c.id] = true; });
+    expect(isCarUnlocked(prog, CAR_SCHEMES, finalCar, false)).toBe(false);
+    const msg = recordCarWin(prog, CAR_SCHEMES, others[others.length - 1].id);
+    expect(msg).toContain(finalCar.name.toUpperCase());
+    expect(isCarUnlocked(prog, CAR_SCHEMES, finalCar, false)).toBe(true);
+
+    // Saving and reloading keeps it
     expect(saveProgress(prog, { storage })).toBe(true);
-
-    // Reloading preserves introCompleted = true
     const reloaded = loadProgress(COURSES, GRAND_PRIXS, CAR_SCHEMES, storage);
     expect(reloaded.introCompleted).toBe(true);
-    expect(isGpUnlocked(reloaded, 0, false)).toBe(true);
-    expect(isCarUnlocked(reloaded, CAR_SCHEMES, car0, false)).toBe(true);
+    expect(isCarUnlocked(reloaded, CAR_SCHEMES, finalCar, false)).toBe(true);
   });
 
   it('migrates legacy v2 saves (unlockedGp, unlockedCarTier, array wonCars) without losing unlocks', () => {

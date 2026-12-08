@@ -35,7 +35,7 @@ describe('Pre-Launch Data Schema & Integrity Verification', () => {
     }
   });
 
-  it('ensures all 4 Grand Prix cups map cleanly to all 16 courses and 13 cars have valid tierSlot', () => {
+  it('ensures all 4 Grand Prix cups map cleanly to all 16 courses and 17 cars (4 leagues x 4 + ultimate) have valid tierSlot', () => {
     expect(GRAND_PRIXS.length).toBe(4);
     const seenCourses = new Set();
     for (const gp of GRAND_PRIXS) {
@@ -48,7 +48,7 @@ describe('Pre-Launch Data Schema & Integrity Verification', () => {
     }
     expect(seenCourses.size).toBe(16);
 
-    expect(CAR_SCHEMES.length).toBe(13);
+    expect(CAR_SCHEMES.length).toBe(17);
     for (const car of CAR_SCHEMES) {
       expect(typeof car.tier).toBe('number');
       expect(typeof car.tierSlot).toBe('number');

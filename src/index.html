@@ -319,12 +319,12 @@
       <div id="step-car" class="comic-cover" style="width: min(820px, 96vw); padding: 14px 18px 16px;" hidden>
         <div class="step-header" style="margin-bottom: 10px;">
           <h2 class="step-title" id="car-step-title" tabindex="-1">GARAGE</h2>
-          <div class="tier-tabs" id="car-tier-tabs" role="group" aria-label="Driving style" style="margin-bottom:0;">
-            <button type="button" class="tab-pill" data-class="all" aria-pressed="true">ALL</button>
-            <button type="button" class="tab-pill" data-class="allround" aria-pressed="false" title="Easy to drive, no weak spots">⚖ ALL-ROUND</button>
-            <button type="button" class="tab-pill" data-class="speed" aria-pressed="false" title="Fastest on straights, wide in corners">⚡ SPEED</button>
-            <button type="button" class="tab-pill" data-class="drift" aria-pressed="false" title="Best grip and drift, lower top speed">🌀 DRIFT</button>
-            <button type="button" class="tab-pill" data-class="heavy" aria-pressed="false" title="Heavy: shrugs off bumps, slow off the line">🛡 BRUISER</button>
+          <div class="tier-tabs" id="car-tier-tabs" role="group" aria-label="League" style="margin-bottom:0;">
+            <button type="button" class="tab-pill" data-league="0" aria-pressed="true">LEAGUE 1</button>
+            <button type="button" class="tab-pill" data-league="1" aria-pressed="false">LEAGUE 2</button>
+            <button type="button" class="tab-pill" data-league="2" aria-pressed="false">LEAGUE 3</button>
+            <button type="button" class="tab-pill" data-league="3" aria-pressed="false">LEAGUE 4</button>
+            <button type="button" class="tab-pill super-tab" data-league="4" aria-pressed="false">★ ULTIMATE</button>
           </div>
         </div>
 
@@ -333,6 +333,7 @@
           <button type="button" class="p2-slot-btn" data-slot="1" aria-pressed="false">P2: GOTHAM WEDGE</button>
         </div>
 
+        <p class="garage-league-note" id="garage-league-note" aria-live="polite"></p>
         <div class="car-picker" id="car-picker" role="group" aria-label="Select car"></div>
 
         <div class="cover-actions">
