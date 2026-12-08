@@ -28,7 +28,7 @@ import {
 } from '../track/trackEngine.js';
 import { spawnComicBubble, spawnKirbyParticle } from '../fx/fxSystem.js';
 import { laySkidMarks, SKID_MARK_SPACING } from '../fx/skidMarks.js';
-import { advanceImpactFeel, approach01, easeOutBack } from '../utils/impactFeel.js';
+import { advanceImpactFeel, approach01, easeOutBack, exhaustFlame } from '../utils/impactFeel.js';
 import { updateThermals, applyThermalToRacer } from '../track/thermals.js';
 import { nextCombo, beatBonus } from '../utils/beatMath.js';
 import { updateMonorail, applyMonorailToRacer, isNearMonorail } from '../track/monorail.js';
@@ -772,6 +772,15 @@ export function canChargeAbility(r) {
   return Boolean(r.abilityType) && r.superOverdriveTimer <= 0 && (r.glideTimer || 0) <= 0;
 }
 
+// Nitro flames only burn while boosting: they burst out with a little overshoot and die down after
+export function applyExhaustFlames(r, boosting, dt) {
+  const f = exhaustFlame(r, boosting, dt);
+  r.visual.flameCones.forEach((fc) => {
+    fc.visible = f.visible;
+    fc.scale.set(f.rad, f.rad, f.len);
+  });
+}
+
 const _shardVel = new THREE.Vector3();
 export function syncRacerStatusVisuals(r, dt) {
   const superActive = r.superOverdriveTimer > 0;
@@ -964,8 +973,7 @@ export function updateJumpDeckDriving(r, dt, ctrl = null) {
   r.visual.wheels.forEach((w) => { w.rotation.x += r.speed * dt * 2.3; });
   r.visual.frontWheelPivots.forEach((p) => { p.rotation.y = -r.steerAngle * 0.45; });
   const boosting = r.isBoosting || r.padBoostTimer > 0 || r.miniTurboTimer > 0 || r.phantomTimer > 0 || superActive;
-  const fScale = boosting ? 2.4 : 1.25;
-  r.visual.flameCones.forEach((fc) => { fc.scale.set(boosting ? 1.35 : 0.95, boosting ? 1.35 : 0.95, fScale + Math.random() * 0.35); });
+  applyExhaustFlames(r, boosting, dt);
   r.visual.driftSparks.forEach((sp) => { sp.visible = r.isDrifting && r.driftTier > 0; });
   syncRacerStatusVisuals(r, dt);
 
@@ -1308,8 +1316,7 @@ export function updateShortcutDriving(r, dt, ctrl) {
 
   r.visual.wheels.forEach((w) => { w.rotation.x += r.speed * dt * 2.3; });
   r.visual.frontWheelPivots.forEach((p) => { p.rotation.y = -r.steerAngle * 0.45; });
-  const fScale = boosting ? 2.4 : 1.3;
-  r.visual.flameCones.forEach((fc) => { fc.scale.set(boosting ? 1.35 : 0.95, boosting ? 1.35 : 0.95, fScale + Math.random() * 0.35); });
+  applyExhaustFlames(r, boosting, dt);
 
   if (boosting && Math.random() < 0.7) {
     spawnKirbyParticle(pos.clone().add(new THREE.Vector3(0, 0.5, 0)), fDir.tan.clone().multiplyScalar(-12), superActive ? 'crimson' : 'yellow');
@@ -1409,13 +1416,7 @@ export function updateRacerTransform(r, dt) {
   r.visual.frontWheelPivots.forEach((p) => { p.rotation.y = -r.steerAngle * 0.45; });
 
   const boosting = r.isBoosting || r.padBoostTimer > 0 || r.miniTurboTimer > 0 || r.phantomTimer > 0 || r.superOverdriveTimer > 0;
-  const speedRatio = Math.max(0.15, Math.min(1.5, r.speed / 56));
-  const flicker = 0.85 + Math.random() * 0.35;
-  const flameLen = (boosting ? 2.55 : 0.65 + speedRatio * 0.85) * flicker;
-  const flameRad = boosting ? 1.42 : 0.85 + speedRatio * 0.25;
-  r.visual.flameCones.forEach((fc) => {
-    fc.scale.set(flameRad, flameRad, flameLen);
-  });
+  applyExhaustFlames(r, boosting, dt);
 
   const showSparks = r.isDrifting && r.driftTier > 0;
   if (showSparks) {

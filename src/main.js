@@ -93,6 +93,7 @@ import {
   updateHumanRacerPhysics,
   updateCourseFeatures,
   updateAIRacer,
+  applyExhaustFlames,
   resolveCarCollisions,
   bindPhysicsHooks,
 } from './gameplay/physics.js';
@@ -865,6 +866,7 @@ bindOnlineHooks({
   showFinishScreen: () => showFinishScreen(getSortedRacers),
   setAdminMode,
   syncAdminBar,
+  applyExhaustFlames,
   syncDerivedKeys: inputCtrl.syncDerivedKeys,
 });
 

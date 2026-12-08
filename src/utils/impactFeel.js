@@ -69,3 +69,18 @@ export function approach01(v, on, rate, dt) {
   if (v < target) return Math.min(target, v + rate * dt);
   return Math.max(target, v - rate * dt);
 }
+
+/**
+ * Exhaust flames burst out when boosting and shrink away when not (instead of always burning).
+ * Returns { visible, rad, len } for the flame cones; r.flameAmt eases 0..1.
+ */
+export function exhaustFlame(r, boosting, dt) {
+  const target = boosting ? 1 : 0;
+  const rate = boosting ? 9 : 5; // pop out fast, die down a little slower
+  r.flameAmt = approach01(r.flameAmt || 0, target === 1, rate, dt);
+  const a = r.flameAmt;
+  if (a <= 0.01) return { visible: false, rad: 0.001, len: 0.001 };
+  const e = boosting ? easeOutBack(a) : a * a;
+  const flicker = 0.85 + Math.random() * 0.3;
+  return { visible: true, rad: Math.max(0.001, 1.35 * e), len: Math.max(0.001, 2.5 * e * flicker) };
+}

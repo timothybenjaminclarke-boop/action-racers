@@ -263,11 +263,7 @@ export function applyRemoteRacerSnapshot(r, rawSnap, dt) {
   if (r.visual && r.visual.wheels) {
     for (const w of r.visual.wheels) w.rotation.x += s.spd * dt * 2.3;
   }
-  if (r.visual && r.visual.flameCones) {
-    const fLen = r.isBoosting ? 1.85 : (s.spd > 20 ? 0.65 : 0.08);
-    const fRad = r.isBoosting ? 1.25 : 0.78;
-    r.visual.flameCones.forEach((fl) => fl.scale.set(fRad, fRad, fLen));
-  }
+  if (r.visual && r.visual.flameCones) hooks.applyExhaustFlames?.(r, Boolean(r.isBoosting), dt);
 
   if (r.recoveryState !== 'none') {
     r.worldPos.set(s.wx, s.wy, s.wz);

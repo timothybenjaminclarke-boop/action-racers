@@ -880,9 +880,9 @@ export const COURSES = [
     mechanicHint: 'WATCH FOR TIME DILATION',
     width: 28,
     samples: 700,
-    fogColor: 0x090418,
+    fogColor: 0x1d0c38,
     fogDensity: 0.00052,
-    abyssColor: 0x04020c,
+    abyssColor: 0x2a1052,
     splits: [
       { start: 0.74, end: 0.86, maxGap: 6.2, extraOut: 12.5, leftElev: 3.5, rightElev: -2.5 }
     ],

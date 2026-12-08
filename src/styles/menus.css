@@ -972,3 +972,45 @@ kbd {
 .lock-tile .lock-face { display: grid; justify-items: center; gap: 6px; }
 .lock-caption { font-size: 0.66rem; font-weight: 900; letter-spacing: 0.05em; color: rgba(255, 244, 214, 0.7); }
 .car-picker.league-grid .lock-tile { min-height: 190px; }
+
+/* =========================================================================
+   SELECTED STATE: yellow alone blended into the yellow-lit city and HUD, so every
+   selected tab, card and button also gets a cyan outline + glow, and cards get a ✓ badge
+   ========================================================================= */
+.seg-btn[aria-pressed="true"],
+.tab-pill[aria-pressed="true"],
+.gp-card[aria-pressed="true"],
+.course-btn[aria-pressed="true"],
+.car-card[aria-pressed="true"],
+.p2-slot-btn[aria-pressed="true"] {
+  outline: 3px solid var(--cyan);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px var(--ink), 0 0 22px 4px rgba(0, 229, 255, 0.75);
+  position: relative;
+  z-index: 1;
+}
+.gp-card[aria-pressed="true"]::after,
+.course-btn[aria-pressed="true"]::after,
+.car-card[aria-pressed="true"]::after {
+  content: '✓';
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  font-size: 0.85rem;
+  font-weight: 900;
+  color: var(--ink);
+  background: var(--cyan);
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  transform: skewX(3deg);
+}
+/* Unselected options sit back a little so the chosen one pops */
+.gp-picker:has([aria-pressed="true"]) .gp-card:not([aria-pressed="true"]):not(:hover),
+.course-picker:has([aria-pressed="true"]) .course-btn:not([aria-pressed="true"]):not(:hover):not(.lock-tile),
+.car-picker:has([aria-pressed="true"]) .car-card:not([aria-pressed="true"]):not(:hover):not(.lock-tile) {
+  filter: brightness(0.82);
+}
