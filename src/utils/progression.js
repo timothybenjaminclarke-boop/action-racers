@@ -23,6 +23,7 @@ export function loadProgress(courses, grandPrixs, carSchemes, storage) {
   const validCarIds = new Set(carSchemes.map((c) => c.id));
   const validCourseIds = new Set(courses.map((c) => c.id));
   const defaults = {
+    introCompleted: false,
     unlockedGpMax: 0,
     unlockedCarTierMax: 0,
     wonGps: [],
@@ -81,7 +82,19 @@ export function loadProgress(courses, grandPrixs, carSchemes, storage) {
     if (grandPrixs.length > 0 && grandPrixs.every((g) => wonGps.includes(g.id))) {
       unlockedCarTierMax = 4;
     }
+
+    const hasLegacyProgress =
+      wonGps.length > 0 ||
+      Object.keys(wonCars).length > 0 ||
+      Object.keys(bestTimes).length > 0 ||
+      unlockedGpMax > 0 ||
+      unlockedCarTierMax > 0;
+    const introCompleted = typeof parsed.introCompleted === 'boolean'
+      ? parsed.introCompleted
+      : hasLegacyProgress;
+
     return {
+      introCompleted,
       unlockedGpMax,
       unlockedCarTierMax,
       wonGps,
@@ -91,6 +104,15 @@ export function loadProgress(courses, grandPrixs, carSchemes, storage) {
   } catch {
     return defaults;
   }
+}
+
+export function completeIntroTrack(progress, { adminMode = false, sessionTaintedByAdmin = false } = {}) {
+  if (adminMode || sessionTaintedByAdmin) return false;
+  if (progress.introCompleted) return false;
+  progress.introCompleted = true;
+  progress.unlockedGpMax = Math.max(0, Number(progress.unlockedGpMax) || 0);
+  progress.unlockedCarTierMax = Math.max(0, Number(progress.unlockedCarTierMax) || 0);
+  return true;
 }
 
 export function saveProgress(progress, { adminMode = false, sessionTaintedByAdmin = false, storage } = {}) {
@@ -114,11 +136,13 @@ export function countWonCarsInTier(progress, carSchemes, tier) {
 
 export function isGpUnlocked(progress, gpIdx, adminMode = false) {
   if (adminMode) return true;
+  if (!progress.introCompleted) return false;
   return gpIdx <= progress.unlockedGpMax;
 }
 
 export function isCarTierUnlocked(progress, tier, adminMode = false) {
   if (adminMode) return true;
+  if (!progress.introCompleted) return false;
   return tier <= progress.unlockedCarTierMax;
 }
 
@@ -128,6 +152,7 @@ function getSchemeSlot(scheme) {
 
 export function isCarUnlocked(progress, carSchemes, scheme, adminMode = false) {
   if (adminMode) return true;
+  if (!progress.introCompleted) return false;
   if (scheme.tier === 4) return progress.wonGps.length >= 4;
   if (!isCarTierUnlocked(progress, scheme.tier, false)) return false;
   const slot = getSchemeSlot(scheme);
@@ -138,6 +163,9 @@ export function isCarUnlocked(progress, carSchemes, scheme, adminMode = false) {
 }
 
 export function getCarUnlockReason(progress, carSchemes, scheme) {
+  if (!progress.introCompleted) {
+    return 'COMPLETE INTRO TRACK';
+  }
   if (scheme.tier === 4) {
     return `WIN ALL 4 CUPS (${progress.wonGps.length}/4)`;
   }

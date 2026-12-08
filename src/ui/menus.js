@@ -1,8 +1,9 @@
-import { STORAGE_KEY } from '../config/constants.js';
+import { TOTAL_LAPS, PALETTE } from '../config/constants.js';
 import { COURSES, GRAND_PRIXS, GP_POINTS_BY_RANK } from '../data/courses.js';
 import { CAR_SCHEMES } from '../data/vehicles.js';
 import {
   state,
+  isIntroMode,
   isTimeTrial,
   isLocal2P,
   isOnline2P,
@@ -13,6 +14,7 @@ import { dom } from './dom.js';
 import { sound } from '../audio/ComicSoundEngine.js';
 import {
   saveProgress,
+  completeIntroTrack,
   isGpUnlocked,
   isCarTierUnlocked,
   isCarUnlocked,
@@ -23,6 +25,7 @@ import {
   getNextUnlockedCourseIdx,
   markInstructionsSeen,
 } from '../utils/progression.js';
+import { INTRO_STEPS } from '../gameplay/introTutorial.js';
 import { applyCarLivery } from '../vehicles/vehicleBuilder.js';
 import { clearTransientRaceFX } from '../fx/fxSystem.js';
 import {
@@ -96,22 +99,74 @@ export function syncOverlayInert() {
   if (dom.adminBarEl) dom.adminBarEl.inert = pauseOpen || finishOpen;
 }
 
+// The Intro Track is a 1P onboarding gate. Online invitees and local 2P couch sessions skip it and get
+// the starter progression (first Cup + starter car) so a friend is never shown an all-locked menu.
+function gateProgress() {
+  if (state.mpMode !== '1p' && !state.progress.introCompleted) {
+    return { ...state.progress, introCompleted: true };
+  }
+  return state.progress;
+}
+
+export function syncIntroGateUI() {
+  const needsIntro = !state.progress.introCompleted && !state.adminMode && state.mpMode === '1p';
+  if (dom.introRequiredBannerEl) {
+    dom.introRequiredBannerEl.hidden = !needsIntro;
+  }
+  if (dom.btnToCarSelectEl) {
+    dom.btnToCarSelectEl.disabled = needsIntro;
+  }
+}
+
+// Tiny top-down outline of a course's layout (from its control points) for the Cup cards
+const _outlineCache = new Map();
+function getCourseOutlineSvg(course) {
+  if (!course) return '';
+  if (_outlineCache.has(course.id)) return _outlineCache.get(course.id);
+  // Looping courses use controlPoints; floating-island courses (space) use disconnected segments
+  const isSegmented = Array.isArray(course.segments) && course.segments.length > 0;
+  const runs = isSegmented ? course.segments : [course.controlPoints || []];
+  const all = runs.flat().map((p) => [p.x, p.z]);
+  if (all.length < 3) return '';
+  const xs = all.map((p) => p[0]);
+  const zs = all.map((p) => p[1]);
+  const minX = Math.min(...xs);
+  const minZ = Math.min(...zs);
+  const span = Math.max(Math.max(...xs) - minX, Math.max(...zs) - minZ, 1);
+  const pad = 4;
+  const size = 40;
+  const k = (size - pad * 2) / span;
+  const px = (x) => (pad + (x - minX) * k).toFixed(1);
+  const pz = (z) => (pad + (z - minZ) * k).toFixed(1);
+  const shapes = runs.map((run) => {
+    const pts = run.map((p) => `${px(p.x)},${pz(p.z)}`).join(' ');
+    return isSegmented ? `<polyline points="${pts}" />` : `<polygon points="${pts}" />`;
+  }).join('');
+  const first = runs[0][0];
+  const svg = `<svg class="gp-track-map" viewBox="0 0 ${size} ${size}">${shapes}<circle cx="${px(first.x)}" cy="${pz(first.z)}" r="2.4" /></svg>`;
+  _outlineCache.set(course.id, svg);
+  return svg;
+}
+
 export function renderGpPicker() {
   const prevFocusId = document.activeElement?.dataset?.gpIdx;
+  syncIntroGateUI();
   dom.gpPickerEl.innerHTML = '';
 
   GRAND_PRIXS.forEach((gp, idx) => {
-    const unlocked = isGpUnlocked(state.progress, idx, state.adminMode);
+    const unlocked = isGpUnlocked(gateProgress(), idx, state.adminMode);
     const won = state.progress.wonGps.includes(gp.id);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'gp-card' + (won ? ' won' : '') + (!unlocked ? ' locked' : '');
     btn.dataset.gpIdx = String(idx);
-    btn.setAttribute('aria-pressed', String(idx === state.selectedGpIdx));
+    btn.setAttribute('aria-pressed', String(unlocked && idx === state.selectedGpIdx));
     btn.disabled = !unlocked;
 
     const trackNames = gp.courseIndices.map((ci) => COURSES[ci].shortName).join(' • ');
-    const statusText = !unlocked ? '🔒 LOCKED' : (won ? '★ CHAMPION' : gp.difficultyLabel);
+    const statusText = !unlocked
+      ? (!gateProgress().introCompleted && idx === 0 ? '🔒 COMPLETE INTRO' : '🔒 LOCKED')
+      : (won ? '★ CHAMPION' : gp.difficultyLabel);
 
     // Valid phrasing content (<span>s) inside <button>
     btn.innerHTML = `
@@ -123,6 +178,7 @@ export function renderGpPicker() {
           <span class="gp-card-status">${statusText}</span>
         </span>
       </span>
+      <span class="gp-track-maps" aria-hidden="true">${gp.courseIndices.map((ci) => getCourseOutlineSvg(COURSES[ci])).join('')}</span>
       <span class="gp-track-list">${trackNames}</span>
     `;
 
@@ -148,10 +204,11 @@ export function renderGpPicker() {
 
 export function renderCoursePicker() {
   const prevFocusIdx = document.activeElement?.dataset?.courseIdx;
+  syncIntroGateUI();
   dom.coursePickerEl.innerHTML = '';
 
   COURSES.forEach((c, idx) => {
-    const unlocked = isCourseUnlocked(state.progress, GRAND_PRIXS, idx, state.adminMode);
+    const unlocked = isCourseUnlocked(gateProgress(), GRAND_PRIXS, idx, state.adminMode);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'course-btn' + (!unlocked ? ' locked' : '');
@@ -164,10 +221,22 @@ export function renderCoursePicker() {
         ? `<span class="course-btn-pb">★ ${formatTime(pb.total)}</span>`
         : '<span class="course-btn-pb empty">NO RECORD</span>')
       : '';
-    btn.innerHTML = `
-      <span class="course-btn-issue">${c.issueLabel}</span>
-      <span class="course-btn-name">${unlocked ? c.shortName : '🔒 LOCKED'}</span>
-      ${pbTag}
+    // Locked tiles stay quiet (number + lock) so the unlocked tracks stand out
+    if (!unlocked) btn.setAttribute('aria-label', `${c.issueLabel}, locked`);
+    btn.innerHTML = unlocked
+      ? `
+      <span class="course-btn-text">
+        <span class="course-btn-issue">${c.issueLabel}</span>
+        <span class="course-btn-name">${c.shortName}</span>
+        ${pbTag}
+      </span>
+      <span class="course-btn-map" aria-hidden="true">${getCourseOutlineSvg(c)}</span>
+    `
+      : `
+      <span class="course-btn-text">
+        <span class="course-btn-issue">${c.issueLabel}</span>
+        <span class="course-btn-lock" aria-hidden="true">🔒</span>
+      </span>
     `;
     btn.addEventListener('click', () => {
       if (!unlocked) return;
@@ -213,7 +282,7 @@ export function renderCarTierTabs() {
   const buttons = dom.carTierTabsEl.querySelectorAll('button[data-tier]');
   buttons.forEach((btn) => {
     const t = Number(btn.dataset.tier);
-    const unlocked = isCarTierUnlocked(state.progress, t, state.adminMode)
+    const unlocked = isCarTierUnlocked(gateProgress(), t, state.adminMode)
       && (t < 4 || state.adminMode || state.progress.wonGps.length >= 4);
     btn.setAttribute('aria-pressed', String(t === state.selectedCarTierTab));
     btn.classList.toggle('locked', !unlocked);
@@ -260,7 +329,7 @@ export function renderCarPicker() {
 
   CAR_SCHEMES.forEach((scheme, idx) => {
     if (scheme.tier !== state.selectedCarTierTab) return;
-    const unlocked = isCarUnlocked(state.progress, CAR_SCHEMES, scheme, state.adminMode);
+    const unlocked = isCarUnlocked(gateProgress(), CAR_SCHEMES, scheme, state.adminMode);
     const won = Boolean(state.progress.wonCars[scheme.id]);
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -275,7 +344,7 @@ export function renderCarPicker() {
       `#${scheme.livery.neon.toString(16).padStart(6, '0')}`,
     ];
     const lockTag = !unlocked
-      ? `<span class="car-lock-tag">🔒 ${getCarUnlockReason(state.progress, CAR_SCHEMES, scheme)}</span>`
+      ? `<span class="car-lock-tag">🔒 ${getCarUnlockReason(gateProgress(), CAR_SCHEMES, scheme)}</span>`
       : '';
     const wonBadge = won ? '<span class="car-won-badge">★ WON</span>' : '';
     const abTag = scheme.abilityType
@@ -346,6 +415,7 @@ export function selectPlayerCarScheme(idx, playChime = false, slotOverride = nul
 }
 
 export function updateStartButtonLabel() {
+  syncIntroGateUI();
   if (!dom.btnStartEl) return;
   if (state.mpMode === 'online2p') {
     if (!state.online.connected) {
@@ -428,7 +498,10 @@ export function setMenuStep(step, preferredTierTab = null) {
 }
 
 export function openMainMenu(step = 'map', preferredTierTab = null) {
+  const wasIntro = Boolean(state.isIntroMode || state.currentCourse?.isIntro);
   state.gameState = 'menu';
+  state.isIntroMode = false;
+  state.intro = null;
   state.gpSession.active = false;
   state.splitFinishGraceTimer = 0;
   state.localSoloRacerIdx = 0;
@@ -437,9 +510,23 @@ export function openMainMenu(step = 'map', preferredTierTab = null) {
   clearTransientRaceFX();
   hooks.clearAllInputs?.();
 
+  if (wasIntro) {
+    // Loading the intro never changes currentCourseIdx, so this restores the track picked before it
+    hooks.loadCourse?.(state.currentCourseIdx || 0);
+  }
+
   // Clear transient race/airborne/shortcut/reverse-lap states so cars never stay stuck off-track in Garage
   for (const r of state.racers) {
     r.dir = 1;
+    r.brakeInput = false;
+    r.airLift = 0;
+    r.airPitch = 0;
+    r.thermalIdx = -1;
+    // The garage doesn't run per-frame car visuals, so switch lit brake lights off here directly
+    if (r.visual?.taillightMat && r.visual.brakeLit) {
+      r.visual.brakeLit = false;
+      r.visual.taillightMat.color.setHex(PALETTE.crimson);
+    }
     r.riftFlipTimer = 0;
     r.riftFlipOrbitAngle = 0;
     r.recoveryState = 'none';
@@ -475,7 +562,8 @@ export function openMainMenu(step = 'map', preferredTierTab = null) {
   updateGpHUD();
 
   dom.hudEl.classList.add('hidden');
-  dom.hudEl.classList.remove('split-mode');
+  dom.hudEl.classList.remove('split-mode', 'intro-mode', 'intro-focus-nitro', 'intro-focus-cubes');
+  if (dom.introCoachEl) dom.introCoachEl.hidden = true;
   if (dom.splitDividerEl) dom.splitDividerEl.hidden = true;
   if (dom.onlineHudBadgeEl) dom.onlineHudBadgeEl.hidden = true;
   dom.pauseOverlay.hidden = true;
@@ -511,7 +599,7 @@ export function showFinishScreen(getSortedRacersFn) {
 
   const unlockMessages = [];
   let progressDirty = false;
-  if (primaryRank === 1 && !isTimeTrial() && !state.adminMode && !state.sessionTaintedByAdmin) {
+  if (primaryRank === 1 && !isIntroMode() && !isTimeTrial() && !state.adminMode && !state.sessionTaintedByAdmin) {
     const hadCarWin = Boolean(state.progress.wonCars[primaryCarScheme.id]);
     const carMsg = recordCarWin(state.progress, CAR_SCHEMES, primaryCarScheme.id, {
       adminMode: state.adminMode,
@@ -541,13 +629,55 @@ export function showFinishScreen(getSortedRacersFn) {
   const formatRacerGapOrTime = (r) => {
     if (r.finished) return formatTime(r.finishTime);
     if (primary.finished) {
-      const gap = Math.max(0.1, (primary.totalProgress - r.totalProgress) * 18);
+      // Estimate the gap from the winner's real average lap time (was a hard-coded 18s/lap guess)
+      const lapSecs = (primary.finishTime || state.raceElapsed) / Math.max(1, TOTAL_LAPS);
+      const gap = Math.max(0.1, (primary.totalProgress - r.totalProgress) * lapSecs);
       return `+${gap.toFixed(2)}s`;
     }
     return 'DNF';
   };
 
-  if (isTimeTrial()) {
+  if (isIntroMode()) {
+    if (headCol1) headCol1.textContent = 'STEP';
+    if (headCol2) headCol2.textContent = 'SKILL';
+    if (timeColTh) timeColTh.textContent = 'STATUS';
+    const firstGp = GRAND_PRIXS[0];
+    const firstCar = CAR_SCHEMES[0];
+    dom.finishGpLogoEl.hidden = false;
+    dom.finishGpLogoEl.style.background = firstGp.logoBg || '#090d1e';
+    dom.finishGpLogoEl.innerHTML = firstGp.logoSvg;
+    dom.thPtsEl.hidden = true;
+    dom.thTotalEl.hidden = true;
+
+    const newlyUnlocked = completeIntroTrack(state.progress, {
+      adminMode: state.adminMode,
+      sessionTaintedByAdmin: state.sessionTaintedByAdmin,
+    });
+    if (newlyUnlocked) {
+      progressDirty = true;
+      markInstructionsSeen();
+      unlockMessages.push(`★ UNLOCKED: ${firstGp.name} + ${firstCar.name}!`);
+    } else {
+      unlockMessages.push(`✓ TRAINING COMPLETE — ${firstGp.name} & ${firstCar.name} READY!`);
+    }
+
+    kickerEl.textContent = 'INTRO TRACK COMPLETE';
+    titleEl.textContent = 'READY TO RACE!';
+    subEl.textContent = `ALL 5 SKILLS MASTERED • ${formatTime(primary.finishTime || state.raceElapsed)}`;
+
+    INTRO_STEPS.forEach((step) => {
+      const tr = document.createElement('tr');
+      tr.className = 'is-player';
+      appendCell(tr, String(step.num));
+      appendCell(tr, step.title, true);
+      appendCell(tr, '✓ MASTERED');
+      tbody.appendChild(tr);
+    });
+
+    dom.btnNextCourseEl.textContent = `PLAY ${firstGp.name} ►`;
+    dom.btnNextCourseEl.dataset.action = 'start-first-gp';
+    playAgainBtn.hidden = true;
+  } else if (isTimeTrial()) {
     if (headCol1) headCol1.textContent = 'LAP';
     if (headCol2) headCol2.textContent = 'SPLIT';
     if (timeColTh) timeColTh.textContent = 'NOTE';
@@ -764,9 +894,13 @@ export function showFinishScreen(getSortedRacersFn) {
 
   dom.finishOverlay.hidden = false;
   syncOverlayInert();
-  if (primaryRank === 1) sound.playHeroicFanfare();
+  if (isIntroMode() || primaryRank === 1) sound.playHeroicFanfare();
   else sound.playTone(440, 0.25, 'triangle', 0.14);
-  announceSR(`Race complete. You finished ${ordinal(primaryRank)}.`);
+  announceSR(
+    isIntroMode()
+      ? 'Intro track complete! Justice Cup and Krypton Comet unlocked.'
+      : `Race complete. You finished ${ordinal(primaryRank)}.`
+  );
   if (isOnlineGuest) document.getElementById('btn-finish-menu')?.focus();
   else dom.btnNextCourseEl.focus();
 }
@@ -858,9 +992,6 @@ export function setupInstructionsDialogLifecycle() {
   // Reset returnValue on close per modern-web-guidance `dialog` rule
   dom.instructionsDialog.addEventListener('close', () => {
     dom.instructionsDialog.returnValue = '';
-    resetSaveArmed = false;
-    const resetBtn = document.getElementById('btn-reset-save');
-    if (resetBtn) resetBtn.textContent = 'RESET SAVE';
   });
 
   // Fallback for browsers without native `closedby="any"` (Safari)
@@ -879,40 +1010,4 @@ export function setupInstructionsDialogLifecycle() {
       }
     });
   }
-}
-
-let resetSaveArmed = false;
-let resetSaveTimer = null;
-
-export function handleResetSaveClick(btn) {
-  if (!resetSaveArmed) {
-    resetSaveArmed = true;
-    btn.textContent = 'CONFIRM RESET?';
-    if (resetSaveTimer) clearTimeout(resetSaveTimer);
-    resetSaveTimer = setTimeout(() => {
-      resetSaveArmed = false;
-      btn.textContent = 'RESET SAVE';
-    }, 4000);
-    return;
-  }
-  resetSaveArmed = false;
-  if (resetSaveTimer) clearTimeout(resetSaveTimer);
-  btn.textContent = 'RESET SAVE';
-
-  try {
-    localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    // ignore storage errors
-  }
-  state.progress = { unlockedGpMax: 0, unlockedCarTierMax: 0, wonGps: [], wonCars: {}, bestTimes: {} };
-  state.selectedGpIdx = 0;
-  state.selectedCarTierTab = 0;
-  selectPlayerCarScheme(0, false, 0);
-  selectPlayerCarScheme(0, false, 1);
-  if (state.currentCourseIdx !== 0) hooks.loadCourse?.(0);
-  renderGpPicker();
-  renderCoursePicker();
-  renderCarPicker();
-  updatePowerupHUD();
-  announceSR('Saved progress reset to defaults.');
 }

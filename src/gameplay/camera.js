@@ -322,17 +322,20 @@ export function updateCamera(dt, elapsed) {
         ? state.racers[1]
         : primary;
       if (!showcaseRacer) return;
-      const orbitSpeed = state.prefersReducedMotion ? 0 : 0.55;
-      const angle = 0.65 + elapsed * orbitSpeed;
+      // Gentle sway across the car's front three-quarter view instead of a full 360 orbit: the camera
+      // stays over the road (never inside roadside scenery that hid the car on some tracks), sits
+      // further back, and aims below the car so it is framed in the open area ABOVE the garage panel.
+      const swaySpeed = state.prefersReducedMotion ? 0 : 0.32;
+      const angle = 0.55 * Math.sin(elapsed * swaySpeed) + 0.35;
       const sc = showcaseRacer.stats?.scale || 1.0;
-      const orbitR = 7.8 * Math.max(1.0, sc * 1.06);
+      const orbitR = 10.5 * Math.max(1.0, sc * 1.06);
       const f = sampleTrack(showcaseRacer.u);
       _camOffset.set(0, 0, 0)
         .addScaledVector(f.tan, Math.cos(angle) * orbitR)
         .addScaledVector(f.right, Math.sin(angle) * orbitR)
-        .addScaledVector(f.up, 2.55 * Math.max(1.0, sc));
+        .addScaledVector(f.up, 3.4 * Math.max(1.0, sc));
       _idealPos.copy(showcaseRacer.worldPos).add(_camOffset);
-      _idealLook.copy(showcaseRacer.worldPos).addScaledVector(f.up, -0.35 + (sc - 1.0) * 1.4);
+      _idealLook.copy(showcaseRacer.worldPos).addScaledVector(f.up, -1.25 * Math.max(1.0, sc));
       state.camPosCurrent.lerp(_idealPos, Math.min(1, dt * 7));
       state.camLookCurrent.lerp(_idealLook, Math.min(1, dt * 8));
       camera.position.copy(state.camPosCurrent);

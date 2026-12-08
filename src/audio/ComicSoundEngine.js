@@ -44,10 +44,12 @@ const TRACKS = [
     pad: [196.0, 233.08, 293.66],
   },
   {
-    stepSec: 0.115,
-    bass: [130.81, 0, 196.0, 0, 146.83, 0, 220.0, 0, 164.81, 0, 246.94, 0, 146.83, 0, 196.0, 0],
-    lead: [523.25, 659.25, 783.99, 1046.5, 880.0, 783.99, 659.25, 587.33, 659.25, 783.99, 987.77, 1174.66, 1046.5, 880.0, 783.99, 659.25],
-    leadType: 'sine',
+    // Midnight Carnival calliope (slot 6). 130 BPM: 4 steps per beat, oom-pah bass ON the beat so
+    // the music and the beat-sync boost pads land together (scheduled on the race clock).
+    stepSec: 60 / 130 / 4,
+    bass: [130.81, 0, 0, 0, 196.0, 0, 0, 0, 174.61, 0, 0, 0, 196.0, 0, 146.83, 0],
+    lead: [523.25, 659.25, 783.99, 659.25, 880.0, 783.99, 659.25, 523.25, 698.46, 880.0, 1046.5, 880.0, 783.99, 659.25, 587.33, 0],
+    leadType: 'square',
     pad: [261.63, 329.63, 392.0],
   },
   {
@@ -142,7 +144,7 @@ export class ComicSoundEngine {
       if (this.pendingMusicCourseIdx !== null && !this.musicPlaying) {
         const idx = this.pendingMusicCourseIdx;
         this.pendingMusicCourseIdx = null;
-        this.startMusic(idx);
+        this.startMusic(idx, this.musicOpts || {});
       }
       if (this.ctx && this.ctx.state === 'running') {
         window.removeEventListener('pointerdown', unlockOnGesture);
@@ -179,7 +181,7 @@ export class ComicSoundEngine {
           if (this.pendingMusicCourseIdx !== null && !this.musicPlaying) {
             const idx = this.pendingMusicCourseIdx;
             this.pendingMusicCourseIdx = null;
-            this.startMusic(idx);
+            this.startMusic(idx, this.musicOpts || {});
           }
         }).catch(() => {});
       }
@@ -281,7 +283,7 @@ export class ComicSoundEngine {
     if (this.pendingMusicCourseIdx !== null) {
       const idx = this.pendingMusicCourseIdx;
       this.pendingMusicCourseIdx = null;
-      this.startMusic(idx);
+      this.startMusic(idx, this.musicOpts || {});
     }
   }
 
@@ -396,8 +398,9 @@ export class ComicSoundEngine {
    * Lookahead Web Audio scheduler (~110ms ahead on ctx.currentTime):
    * eliminates setInterval rhythmic drift and prevents suspended-context note bursts.
    */
-  startMusic(courseIdx = 0) {
+  startMusic(courseIdx = 0, opts = {}) {
     this.musicCourseIdx = courseIdx;
+    this.musicOpts = opts;
     this.stopMusic();
     if (!this.initialized || !this.ctx) {
       this.pendingMusicCourseIdx = courseIdx;
@@ -410,6 +413,11 @@ export class ComicSoundEngine {
 
     const trk = TRACKS[courseIdx % TRACKS.length];
     const LOOKAHEAD_SEC = 0.11;
+
+    if (opts.raceClockSync) {
+      this._startRaceClockMusic(trk, LOOKAHEAD_SEC);
+      return;
+    }
 
     this.musicTimer = setInterval(() => {
       if (!this.musicPlaying || !this.ctx || this.ctx.state !== 'running') return;
@@ -427,6 +435,36 @@ export class ComicSoundEngine {
         this.musicStep++;
       }
     }, 30);
+  }
+
+  // Beat-locked music: step k plays at race time k * stepSec, mapped onto the audio clock through a
+  // smoothed (audio time - race time) offset. Silent during the countdown; snaps back into phase
+  // after a pause or restart. Gameplay never depends on audio, only the other way round.
+  _startRaceClockMusic(trk, lookahead) {
+    let offset = null;
+    let step = 0;
+    this.musicTimer = setInterval(() => {
+      if (!this.musicPlaying || !this.ctx || this.ctx.state !== 'running') return;
+      if (this.musicMuted || state.gameState !== 'racing') {
+        offset = null;
+        return;
+      }
+      const raceT = state.raceElapsed || 0;
+      const instant = this.ctx.currentTime - raceT;
+      if (offset === null || Math.abs(instant - offset) > 0.12) {
+        offset = instant;
+        step = Math.ceil((raceT + 0.02) / trk.stepSec);
+      } else {
+        offset += (instant - offset) * 0.08;
+      }
+      const now = this.ctx.currentTime;
+      let when = offset + step * trk.stepSec;
+      while (when < now + lookahead) {
+        if (when >= now - 0.01) this._scheduleMusicStep(trk, step, Math.max(now, when));
+        step++;
+        when = offset + step * trk.stepSec;
+      }
+    }, 25);
   }
 
   stopMusic() {

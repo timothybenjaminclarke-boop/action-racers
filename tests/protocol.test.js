@@ -50,7 +50,7 @@ describe('WebRTC / PeerJS Protocol Security & Serialization', () => {
   it('round-trips a valid racer snapshot cleanly', () => {
     const packed = packRacerState(sampleRacer);
     expect(Array.isArray(packed)).toBe(true);
-    expect(packed.length).toBe(29);
+    expect(packed.length).toBe(31);
 
     const parsed = validateRemoteSnapshot(packed);
     expect(parsed).not.toBeNull();
@@ -60,6 +60,18 @@ describe('WebRTC / PeerJS Protocol Security & Serialization', () => {
     expect(parsed.flags & 1).toBe(1); // isDrifting
     expect(parsed.flags & 2).toBe(2); // isBoosting
     expect(parsed.wx).toBeCloseTo(120.5, 2);
+    expect(parsed.lift).toBe(0);
+  });
+
+  it('carries the Updraft Canyon glide height and pitch, and still accepts 29-field snapshots', () => {
+    const packed = packRacerState({ ...sampleRacer, airLift: 12.345, airPitch: 0.3 });
+    const parsed = validateRemoteSnapshot(packed);
+    expect(parsed.lift).toBeCloseTo(12.35, 2);
+    expect(parsed.pitch).toBeCloseTo(0.3, 3);
+    const legacy = validateRemoteSnapshot(packed.slice(0, 29));
+    expect(legacy).not.toBeNull();
+    expect(legacy.lift).toBe(0);
+    expect(validateRemoteSnapshot(packed.slice(0, 30))).toBeNull();
   });
 
   it('rejects non-array objects spoofing .length >= 29 (prevents render-loop TypeError crash)', () => {

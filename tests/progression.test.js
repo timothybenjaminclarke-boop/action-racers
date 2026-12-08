@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   loadProgress,
   saveProgress,
+  completeIntroTrack,
   isCarUnlocked,
   recordCarWin,
   recordTimeTrial,
@@ -18,11 +19,18 @@ function makeMemoryStorage(initial = {}) {
   };
 }
 
-describe('Progression Persistence, Real CAR_SCHEMES tierSlot & Privacy-Mode Safety', () => {
+describe('Progression Persistence, Intro Unlock Gate, Real CAR_SCHEMES tierSlot & Privacy-Mode Safety', () => {
   it('safely handles corrupt JSON, strict privacy SecurityError, and unknown IDs', () => {
     const badStorage = makeMemoryStorage({ actionRacersProgress_v2: '{not-valid-json' });
     const def = loadProgress(COURSES, GRAND_PRIXS, CAR_SCHEMES, badStorage);
-    expect(def).toEqual({ unlockedGpMax: 0, unlockedCarTierMax: 0, wonGps: [], wonCars: {}, bestTimes: {} });
+    expect(def).toEqual({
+      introCompleted: false,
+      unlockedGpMax: 0,
+      unlockedCarTierMax: 0,
+      wonGps: [],
+      wonCars: {},
+      bestTimes: {},
+    });
 
     // Simulate Safari "Block All Cookies" throwing SecurityError
     const throwingStorage = {
@@ -42,13 +50,14 @@ describe('Progression Persistence, Real CAR_SCHEMES tierSlot & Privacy-Mode Safe
       }),
     });
     const clean = loadProgress(COURSES, GRAND_PRIXS, CAR_SCHEMES, dirtyStorage);
+    expect(clean.introCompleted).toBe(true);
     expect(clean.unlockedGpMax).toBe(GRAND_PRIXS.length - 1);
     expect(clean.unlockedCarTierMax).toBe(0);
     expect(clean.wonGps).toEqual(['justice']);
     expect(clean.wonCars).toEqual({ [firstCarId]: true });
   });
 
-  it('enforces real CAR_SCHEMES tierSlot progression and blocks Admin-tainted saves', () => {
+  it('gates first Grand Prix and first car behind Intro Track completion, then enforces tierSlot progression', () => {
     const storage = makeMemoryStorage();
     const prog = loadProgress(COURSES, GRAND_PRIXS, CAR_SCHEMES, storage);
     const tier0 = CAR_SCHEMES.filter((c) => c.tier === 0);
@@ -56,9 +65,23 @@ describe('Progression Persistence, Real CAR_SCHEMES tierSlot & Privacy-Mode Safe
     const car1 = tier0.find((c) => c.tierSlot === 1);
     const car2 = tier0.find((c) => c.tierSlot === 2);
 
+    // Fresh player has not completed the intro track yet: GP 1 and Car 1 are locked until intro completes
+    expect(prog.introCompleted).toBe(false);
+    expect(isGpUnlocked(prog, 0, false)).toBe(false);
+    expect(isCarUnlocked(prog, CAR_SCHEMES, car0, false)).toBe(false);
+    // Admin mode still bypasses locks
+    expect(isGpUnlocked(prog, 0, true)).toBe(true);
+    expect(isCarUnlocked(prog, CAR_SCHEMES, car0, true)).toBe(true);
+
+    // Admin-tainted session cannot complete intro
+    expect(completeIntroTrack(prog, { sessionTaintedByAdmin: true })).toBe(false);
+    expect(prog.introCompleted).toBe(false);
+
+    // Completing the intro track unlocks ONLY the first Grand Prix (Justice Cup) and first car (Krypton Comet)
+    expect(completeIntroTrack(prog)).toBe(true);
+    expect(prog.introCompleted).toBe(true);
     expect(isGpUnlocked(prog, 0, false)).toBe(true);
     expect(isGpUnlocked(prog, 1, false)).toBe(false);
-    // Only slot 0 in Tier 0 starts unlocked on a fresh save!
     expect(isCarUnlocked(prog, CAR_SCHEMES, car0, false)).toBe(true);
     expect(isCarUnlocked(prog, CAR_SCHEMES, car1, false)).toBe(false);
     expect(isCarUnlocked(prog, CAR_SCHEMES, car2, false)).toBe(false);
@@ -74,6 +97,12 @@ describe('Progression Persistence, Real CAR_SCHEMES tierSlot & Privacy-Mode Safe
     expect(isCarUnlocked(prog, CAR_SCHEMES, car1, false)).toBe(true);
     expect(isCarUnlocked(prog, CAR_SCHEMES, car2, false)).toBe(false);
     expect(saveProgress(prog, { storage })).toBe(true);
+
+    // Reloading preserves introCompleted = true
+    const reloaded = loadProgress(COURSES, GRAND_PRIXS, CAR_SCHEMES, storage);
+    expect(reloaded.introCompleted).toBe(true);
+    expect(isGpUnlocked(reloaded, 0, false)).toBe(true);
+    expect(isCarUnlocked(reloaded, CAR_SCHEMES, car0, false)).toBe(true);
   });
 
   it('migrates legacy v2 saves (unlockedGp, unlockedCarTier, array wonCars) without losing unlocks', () => {
@@ -86,6 +115,7 @@ describe('Progression Persistence, Real CAR_SCHEMES tierSlot & Privacy-Mode Safe
       }),
     });
     const migrated = loadProgress(COURSES, GRAND_PRIXS, CAR_SCHEMES, legacyStorage);
+    expect(migrated.introCompleted).toBe(true);
     expect(migrated.unlockedGpMax).toBe(2);
     expect(migrated.unlockedCarTierMax).toBe(2);
     expect(migrated.wonGps).toEqual(['justice', 'titan']);

@@ -856,6 +856,7 @@ export function createVehicleMesh(scheme) {
     bodyMat,
     accentMat,
     trimNeonMat,
+    taillightMat,
     rimMat,
     flameOuterMat,
     spinCore,

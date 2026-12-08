@@ -106,4 +106,17 @@ export const dom = {
   btnOnlineLeaveEl: byId('btn-online-leave'),
   btnCopyInviteEl: byId('btn-copy-invite'),
   p2GarageTabsEl: byId('p2-garage-tabs'),
+
+  // Intro Track Coach & Unlock Banner elements
+  introCoachEl: byId('intro-coach'),
+  introStepPipsEl: byId('intro-step-pips'),
+  introPipNodes: Array.from(document.querySelectorAll('#intro-step-pips .intro-pip')),
+  introCoachBadgeEl: byId('intro-coach-badge'),
+  introCoachTitleEl: byId('intro-coach-title'),
+  introCoachHintEl: byId('intro-coach-hint'),
+  introCoachFillEl: byId('intro-coach-fill'),
+  introRequiredBannerEl: byId('intro-required-banner'),
+  btnLaunchIntroEl: byId('btn-launch-intro'),
+  btnHelpIntroEl: byId('btn-help-intro'),
+  btnToCarSelectEl: byId('btn-to-car-select'),
 };

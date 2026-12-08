@@ -621,3 +621,283 @@ kbd {
 .course-btn[aria-pressed="true"] .course-btn-pb.empty {
   color: rgba(5, 7, 15, 0.55);
 }
+
+/* Intro Track Required Banner in Event Select (if player exits intro before completing it) */
+.intro-required-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  background: linear-gradient(135deg, #1b2868 0%, #3a0f3b 100%);
+  border: 4px solid var(--ink);
+  box-shadow: 5px 5px 0 var(--ink), 0 0 18px rgba(0, 229, 255, 0.45);
+  transform: skewX(-2.5deg);
+}
+
+.intro-required-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+
+.intro-required-copy strong {
+  font-family: var(--font-comic);
+  font-size: 1.08rem;
+  letter-spacing: 0.06em;
+  color: var(--yellow);
+  text-shadow: 2px 2px 0 var(--ink);
+}
+
+.intro-required-copy span {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--cream);
+  line-height: 1.25;
+}
+
+.intro-required-banner .comic-cta {
+  flex-shrink: 0;
+  font-size: 1.05rem;
+  padding: 8px 18px;
+  min-height: 44px;
+}
+
+@media (max-width: 600px) {
+  .intro-required-banner {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+  .intro-required-copy {
+    text-align: center;
+  }
+}
+
+/* Track layout thumbnails on Cup cards */
+.gp-track-maps {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0 2px;
+}
+
+.gp-track-map {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  background: rgba(5, 7, 15, 0.55);
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+}
+
+.gp-track-map polygon,
+.gp-track-map polyline {
+  fill: none;
+  stroke: var(--cyan, #00e5ff);
+  stroke-width: 2.6;
+  stroke-linejoin: round;
+}
+
+.gp-track-map circle {
+  fill: var(--yellow, #ffea00);
+  stroke: var(--ink);
+  stroke-width: 1;
+}
+
+.gp-card[aria-pressed="true"] .gp-track-map polygon,
+.gp-card[aria-pressed="true"] .gp-track-map polyline {
+  stroke: var(--ink);
+}
+
+.gp-card[aria-pressed="true"] .gp-track-map {
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.gp-card.locked .gp-track-map {
+  opacity: 0.4;
+}
+
+/* =========================================================================
+   UX CLEANUP: labelled segmented controls, quieter locked tiles, pause stack
+   ========================================================================= */
+.event-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.filter-label {
+  font-family: var(--font-comic);
+  font-size: 0.74rem;
+  letter-spacing: 0.14em;
+  color: var(--cyan);
+}
+
+.segmented {
+  display: flex;
+  border: 3px solid var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+  background: #131c42;
+}
+
+.seg-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 40px;
+  padding: 7px 8px;
+  background: transparent;
+  color: var(--cream);
+  border: 0;
+  border-right: 3px solid var(--ink);
+  font-family: var(--font-comic);
+  font-size: 0.9rem;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.seg-btn:last-child {
+  border-right: 0;
+}
+
+.seg-btn:hover {
+  background: #1d2a61;
+}
+
+.seg-btn[aria-pressed="true"] {
+  background: var(--yellow);
+  color: var(--ink);
+}
+
+.seg-btn:focus-visible {
+  outline: 3px solid var(--cyan);
+  outline-offset: -5px;
+}
+
+@media (max-width: 640px) {
+  .event-filters {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Course tiles: name + layout thumbnail; locked tiles recede */
+.course-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 58px;
+}
+
+.course-btn-text {
+  min-width: 0;
+}
+
+.course-btn-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.course-btn-map .gp-track-map {
+  width: 30px;
+  height: 30px;
+}
+
+.course-btn.locked,
+.course-btn.locked:disabled {
+  background: rgba(19, 28, 66, 0.35);
+  border: 3px dashed rgba(255, 244, 214, 0.16);
+  box-shadow: none;
+  opacity: 0.6;
+  filter: none;
+}
+
+.course-btn-lock {
+  display: block;
+  font-size: 0.95rem;
+  margin-top: 2px;
+  opacity: 0.7;
+}
+
+/* Pause menu: one clear vertical stack */
+.pause-card {
+  width: min(380px, 92vw);
+  text-align: center;
+}
+
+.pause-masthead {
+  margin-bottom: 16px;
+}
+
+.pause-masthead h1 {
+  font-size: 2.4rem;
+}
+
+.pause-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pause-menu > .comic-cta,
+.pause-menu > .comic-secondary {
+  flex: none;
+  width: 100%;
+}
+
+.pause-toggles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.pause-toggle {
+  min-height: 42px;
+  padding: 8px 6px;
+  background: #131c42;
+  color: var(--cream);
+  border: 3px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  font-family: var(--font-comic);
+  font-size: 0.86rem;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+
+.pause-toggle[aria-pressed="false"] {
+  color: rgba(255, 244, 214, 0.5);
+}
+
+.pause-toggle:hover {
+  background: #1d2a61;
+}
+
+.pause-link {
+  min-height: 36px;
+  background: none;
+  border: 0;
+  color: var(--cream);
+  font-family: var(--font-comic);
+  font-size: 0.95rem;
+  letter-spacing: 0.08em;
+  opacity: 0.85;
+  cursor: pointer;
+}
+
+.pause-link:hover,
+.pause-link:focus-visible {
+  color: var(--yellow);
+  opacity: 1;
+}

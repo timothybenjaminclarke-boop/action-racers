@@ -48,11 +48,32 @@
         <div class="lap-text" id="hud-lap">LAP 1/3</div>
         <div class="timer-text" id="hud-timer">00:00.00</div>
         <div>
-          <span class="dir-pill" id="hud-dir">► FORWARD</span>
+          <span class="dir-pill" id="hud-dir" hidden>► FORWARD</span>
           <span class="hud-gp-pill" id="hud-gp" hidden>GP 1 • 1/4</span>
         </div>
       </div>
       <div class="item-toast" id="item-toast" aria-hidden="true">POWERUP!</div>
+
+      <!-- STEP-BY-STEP INTRO TRACK COACH PANEL -->
+      <div id="intro-coach" class="intro-coach" hidden aria-label="Intro track driving steps">
+        <ol class="intro-step-pips" id="intro-step-pips">
+          <li class="intro-pip" data-intro-step="0">1 FORWARD</li>
+          <li class="intro-pip" data-intro-step="1">2 STEER</li>
+          <li class="intro-pip" data-intro-step="2">3 NITRO</li>
+          <li class="intro-pip" data-intro-step="3">4 CUBES</li>
+          <li class="intro-pip" data-intro-step="4">5 DRIFT</li>
+        </ol>
+        <div class="intro-coach-body">
+          <div class="intro-coach-head">
+            <span class="intro-coach-badge" id="intro-coach-badge">STEP 1/5</span>
+            <span class="intro-coach-title" id="intro-coach-title">DRIVE FORWARD</span>
+          </div>
+          <div class="intro-coach-hint" id="intro-coach-hint">HOLD [W] OR [↑] TO ACCELERATE</div>
+          <div class="intro-coach-track" aria-hidden="true">
+            <div class="intro-coach-fill" id="intro-coach-fill"></div>
+          </div>
+        </div>
+      </div>
 
       <div class="pos-panel">
         <div class="place-badge">
@@ -75,10 +96,7 @@
           <canvas id="minimap-canvas" width="280" height="210"></canvas>
         </div>
         <div class="hud-actions">
-          <button type="button" class="hud-btn" id="btn-pause">PAUSE [P]</button>
-          <button type="button" class="hud-btn" id="btn-music">BGM: ON [N]</button>
-          <button type="button" class="hud-btn" id="btn-mute">SFX: ON [M]</button>
-          <button type="button" class="hud-btn" id="btn-restart-hud">RESET</button>
+          <button type="button" class="hud-btn hud-icon-btn" id="btn-pause" aria-label="Pause (P)" title="Pause (P)">❚❚</button>
         </div>
       </div>
 
@@ -242,17 +260,25 @@
       <div id="step-map" class="comic-cover" style="width: min(860px, 96vw);" hidden>
         <div class="step-header">
           <h2 class="step-title" id="cover-title" tabindex="-1">SELECT EVENT</h2>
-          <div class="mode-tabs" role="group" aria-label="Race mode" style="margin-bottom:0;">
-            <button type="button" class="tab-pill" id="tab-mode-gp" aria-pressed="true">GRAND PRIX</button>
-            <button type="button" class="tab-pill" id="tab-mode-single" aria-pressed="false">SINGLE RACE</button>
-            <button type="button" class="tab-pill" id="tab-mode-tt" aria-pressed="false">⏱ TIME TRIAL</button>
-          </div>
         </div>
 
-        <div class="mp-mode-row" role="group" aria-label="Player mode">
-          <button type="button" class="mp-pill" id="tab-mp-1p" aria-pressed="true">1P SOLO</button>
-          <button type="button" class="mp-pill" id="tab-mp-local2p" aria-pressed="false">2P SPLIT</button>
-          <button type="button" class="mp-pill online-pill" id="tab-mp-online2p" aria-pressed="false">🌐 2P ONLINE</button>
+        <div class="event-filters">
+          <div class="filter-group">
+            <span class="filter-label" id="filter-players-label">PLAYERS</span>
+            <div class="segmented" role="group" aria-labelledby="filter-players-label">
+              <button type="button" class="seg-btn" id="tab-mp-1p" aria-pressed="true">1P</button>
+              <button type="button" class="seg-btn" id="tab-mp-local2p" aria-pressed="false">2P SPLIT</button>
+              <button type="button" class="seg-btn" id="tab-mp-online2p" aria-pressed="false">2P ONLINE</button>
+            </div>
+          </div>
+          <div class="filter-group">
+            <span class="filter-label" id="filter-mode-label">MODE</span>
+            <div class="segmented" role="group" aria-labelledby="filter-mode-label">
+              <button type="button" class="seg-btn" id="tab-mode-gp" aria-pressed="true">GRAND PRIX</button>
+              <button type="button" class="seg-btn" id="tab-mode-single" aria-pressed="false">SINGLE</button>
+              <button type="button" class="seg-btn" id="tab-mode-tt" aria-pressed="false">TIME TRIAL</button>
+            </div>
+          </div>
         </div>
 
         <!-- ONLINE 2P WEBRTC ROOM LOBBY -->
@@ -270,6 +296,14 @@
             <button type="button" class="online-btn" id="btn-copy-invite">📋 COPY LINK</button>
           </div>
           <div class="online-status-pill" id="online-status-pill" role="status" aria-live="polite">HOST OR ENTER A CODE TO PLAY ONLINE</div>
+        </div>
+
+        <div id="intro-required-banner" class="intro-required-banner" hidden>
+          <div class="intro-required-copy">
+            <strong>INTRO TRACK REQUIRED</strong>
+            <span>Finish the brief intro track to unlock Justice Cup &amp; Krypton Comet!</span>
+          </div>
+          <button type="button" class="comic-cta" id="btn-launch-intro">START INTRO ►</button>
         </div>
 
         <div class="gp-picker" id="gp-picker" role="group" aria-label="Select Grand Prix"></div>
@@ -350,7 +384,7 @@
         </div>
 
         <form method="dialog" class="cover-actions">
-          <button type="button" class="comic-secondary" id="btn-reset-save" style="font-size:0.88rem; min-height:42px;">RESET SAVE</button>
+          <button type="button" class="comic-secondary" id="btn-help-intro" style="font-size:0.88rem; min-height:42px;">INTRO TRACK</button>
           <button type="submit" value="close" class="comic-cta" id="btn-close-instructions" style="min-height:42px; font-size:1.2rem;" autofocus>GOT IT!</button>
         </form>
       </div>
@@ -358,14 +392,19 @@
 
     <!-- PAUSE OVERLAY -->
     <div id="pause-overlay" class="cover-overlay" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
-      <div class="comic-cover" style="max-width: 420px; text-align: center;">
-        <div class="masthead" style="margin-bottom: 14px;">
-          <h1 id="pause-title" style="font-size: 2.4rem;">PAUSED</h1>
+      <div class="comic-cover pause-card">
+        <div class="masthead pause-masthead">
+          <h1 id="pause-title">PAUSED</h1>
         </div>
-        <div class="cover-actions">
+        <div class="pause-menu">
           <button type="button" class="comic-cta" id="btn-resume">RESUME</button>
-          <button type="button" class="comic-secondary" id="btn-pause-restart">RESTART</button>
-          <button type="button" class="comic-secondary" id="btn-pause-menu">MENU</button>
+          <button type="button" class="comic-secondary" id="btn-pause-restart">RESTART RACE</button>
+          <div class="pause-toggles" role="group" aria-label="Audio">
+            <button type="button" class="pause-toggle" id="btn-music" aria-keyshortcuts="N">MUSIC: ON</button>
+            <button type="button" class="pause-toggle" id="btn-mute" aria-keyshortcuts="M">SOUND FX: ON</button>
+          </div>
+          <button type="button" class="pause-link" id="btn-pause-help">HOW TO PLAY</button>
+          <button type="button" class="pause-link" id="btn-pause-menu">QUIT TO MENU</button>
         </div>
       </div>
     </div>
