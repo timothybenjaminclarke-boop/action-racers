@@ -32,6 +32,7 @@ import {
 import { spawnComicBubble, spawnKirbyParticle } from '../fx/fxSystem.js';
 import { updatePowerupHUD, showItemToast, setCaption, announceSR } from '../ui/hud.js';
 import { sendOnlineMsg } from '../net/onlineMultiplayer.js';
+import { startSpinOut, startLaunch, easeOutBack, easeInBack, easeOutCubic } from '../utils/impactFeel.js';
 
 let _triggerAirborne = null;
 let _getSortedRacers = null;
@@ -42,6 +43,9 @@ export function bindPowerupHooks({ triggerAirborne, getSortedRacers }) {
 
 const UNIT_OCTA_GEO = new THREE.OctahedronGeometry(0.92, 0);
 UNIT_OCTA_GEO.userData.shared = true;
+
+const BOX_POP_SEC = 0.38;
+const BOX_GROW_SEC = 0.45;
 
 export function buildItemBoxes(course) {
   state.itemBoxes.length = 0;
@@ -79,7 +83,8 @@ export function buildItemBoxes(course) {
 
       const cube = new THREE.Mesh(boxGeo, boxMat);
       attachInkOutline(cube, 0.14);
-      const ring = new THREE.Mesh(ringGeo, ringMat);
+      const ring = new THREE.Mesh(ringGeo, ringMat.clone());
+      ring.material.transparent = true;
       ring.rotation.x = Math.PI * 0.42;
       pivot.add(cube, ring);
       worldGroup.add(pivot);
@@ -119,7 +124,7 @@ export function buildItemBoxes(course) {
 
       const cube = new THREE.Mesh(boxGeo, boxMat);
       attachInkOutline(cube, 0.14);
-      const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: PALETTE.emerald }));
+      const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: PALETTE.emerald, transparent: true }));
       ring.rotation.x = Math.PI * 0.42;
       pivot.add(cube, ring);
       worldGroup.add(pivot);
@@ -194,15 +199,20 @@ export function findTargetAhead(attacker, maxAhead = 0.16) {
   return best;
 }
 
+const _sparkVel = new THREE.Vector3();
 export function spinOutRacer(victim, bubbleWord = 'KRAK-OOM!', duration = 1.95) {
   if (victim.invulnTimer > 0 || victim.recoveryState !== 'none') return;
   if (victim.shieldTimer > 0 || victim.phantomTimer > 0 || victim.superOverdriveTimer > 0) {
     spawnComicBubble('BLOCKED!', victim.worldPos, 'boost', 0.95);
     return;
   }
-  victim.spinTimer = Math.max(victim.spinTimer, duration);
-  victim.spinAngle = 0;
-  victim.speed = Math.min(victim.speed, 11); // Immediate dramatic slowdown!
+  // Eased two-turn spin + a hop; part of the speed goes at once, the rest bleeds off smoothly
+  startSpinOut(victim, duration);
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    _sparkVel.set(Math.cos(a) * 8, 3 + Math.random() * 5, Math.sin(a) * 8);
+    spawnKirbyParticle(victim.worldPos, _sparkVel, 'yellow');
+  }
   victim.isDrifting = false;
   victim.driftTier = 0;
   victim.driftCharge = 0;
@@ -295,8 +305,11 @@ export function spawnKryptoniteTrap(dropper) {
     ring: dangerRing,
     ownerId: dropper.id,
     armTimer: 0.45,
-    life: 32
+    life: 32,
+    age: 0,
+    crystalBaseY: crystalPivot ? crystalPivot.position.y : 0,
   });
+  group.scale.setScalar(0.001);
 }
 
 // Expanded 1.35s Sustained Tracking Heat Vision Laser Beam!
@@ -477,7 +490,7 @@ export function activatePowerup(r, fromRemote = false) {
     const boostDur = rank === 1 ? 1.0 : (1.5 + (rank - 1) * 0.4);
     r.shieldTimer = Math.max(r.shieldTimer, shieldDur);
     r.miniTurboTimer = Math.max(r.miniTurboTimer, boostDur);
-    r.speed = Math.max(r.speed, (rank === 1 ? 68 : 78) * tierScale);
+    startLaunch(r, (rank === 1 ? 68 : 78) * tierScale); // ramps up over ~0.3s
     spawnShockwaveFX(r, PALETTE.cyan, 0);
     spawnShockwaveFX(r, PALETTE.yellow, 0.24);
     if (rank >= 2) spawnShockwaveFX(r, PALETTE.crimson, 0.48);
@@ -505,7 +518,7 @@ export function activatePowerup(r, fromRemote = false) {
       const closeEnough = (diff > 0.0005 && diff < 0.22) || other.worldPos.distanceTo(r.worldPos) < 36;
       if (closeEnough && other.shieldTimer <= 0 && other.phantomTimer <= 0 && other.superOverdriveTimer <= 0) {
         other.frozenTimer = Math.max(other.frozenTimer, freezeDur);
-        other.speed = Math.min(other.speed, 13); // Immediate deep freeze slowdown!
+        other.speed *= 0.8; // the freeze slow factor bleeds the rest off smoothly
         frozenCount++;
         spawnComicBubble('FROZEN!', other.worldPos, 'boost', 1.25);
         if (isLocalHumanRacer(other)) {
@@ -528,7 +541,7 @@ export function activatePowerup(r, fromRemote = false) {
     r.nitro = Math.min(100, r.nitro + nitroGain);
     r.miniTurboTimer = Math.max(r.miniTurboTimer, dur);
     if (rank >= 3) r.shieldTimer = Math.max(r.shieldTimer, 2.0);
-    r.speed = Math.max(r.speed, spd * tierScale);
+    startLaunch(r, spd * tierScale);
     spawnShockwaveFX(r, PALETTE.yellow, 0);
     if (rank >= 2) spawnShockwaveFX(r, PALETTE.yellow, 0.35);
     if (isLocalHumanRacer(r)) {
@@ -542,7 +555,7 @@ export function activatePowerup(r, fromRemote = false) {
     const dur = rank >= 4 ? 3.2 : 2.5;
     r.phantomTimer = dur;
     r.shieldTimer = Math.max(r.shieldTimer, dur + 0.3);
-    r.speed = Math.max(r.speed, 85 * tierScale);
+    startLaunch(r, 85 * tierScale);
     r.isDrifting = false;
     r.driftTier = 0;
     spawnShockwaveFX(r, 0xff00a8, 0);
@@ -571,7 +584,7 @@ export function activatePowerup(r, fromRemote = false) {
         spawnMagnetArcFX(r, other);
         // Persistent magnetSlowTimer GUARANTEES visible rival slowdown for the whole tether!
         other.magnetSlowTimer = Math.max(other.magnetSlowTimer || 0, magDur);
-        other.speed = Math.min(other.speed, 22);
+        other.speed *= 0.85; // slowFactor handles the rest smoothly
         latched++;
         spawnComicBubble('SPEED DRAINED!', other.worldPos, 'drift', 1.12);
       }
@@ -697,6 +710,7 @@ export function activateSuperAbility(r, fromRemote = false) {
     r.frozenTimer = 0;
     r.spinTimer = 0;
     r.spinAngle = 0;
+    r.spinDuration = 0; r.spinLeftPrev = 0;
     r.microStunTimer = 0;
     r.magnetSlowTimer = 0;
     r.nitro = Math.min(100, r.nitro + 30);
@@ -745,12 +759,37 @@ export function updatePowerupWorld(dt, time) {
 
   // Animate floating Comic Item Cubes & check pickups (with exact car dims + swept check!)
   for (const box of state.itemBoxes) {
+    // Picked up: spin up fast, swell, then shrink away while the ring flies outward
+    if (box.popTimer > 0) {
+      box.popTimer = Math.max(0, box.popTimer - dt);
+      const p = 1 - box.popTimer / BOX_POP_SEC;
+      box.cube.rotation.y += dt * (14 + 26 * p);
+      box.cube.rotation.x += dt * 9;
+      const sc = p < 0.3 ? 1 + 0.45 * easeOutBack(p / 0.3) : (1 + 0.45) * (1 - easeInBack((p - 0.3) / 0.7));
+      box.cube.scale.setScalar(Math.max(0.001, sc));
+      box.ring.scale.setScalar(1 + p * 2.4);
+      box.ring.material.opacity = 1 - p;
+      if (box.popTimer <= 0) {
+        box.pivot.visible = false;
+        box.cube.scale.setScalar(1);
+        box.ring.scale.setScalar(1);
+        box.ring.material.opacity = 1;
+      }
+    }
     if (box.respawnTimer > 0) {
       box.respawnTimer -= dt;
       if (box.respawnTimer <= 0) {
         box.pivot.visible = true;
+        box.growTimer = BOX_GROW_SEC;
       }
       continue;
+    }
+    // Respawn: grow back in with a little bounce instead of blinking into existence
+    if (box.growTimer > 0) {
+      box.growTimer = Math.max(0, box.growTimer - dt);
+      const g = easeOutBack(1 - box.growTimer / BOX_GROW_SEC);
+      box.cube.scale.setScalar(Math.max(0.001, g));
+      box.ring.scale.setScalar(Math.max(0.001, g));
     }
     box.cube.rotation.y = time * 1.9 + box.phase;
     box.cube.rotation.x = Math.sin(time * 2.1 + box.phase) * 0.45;
@@ -777,8 +816,13 @@ export function updatePowerupWorld(dt, time) {
       }
       if (hitBox) {
         box.respawnTimer = isIntroMode() ? 2.5 : 5.5;
-        box.pivot.visible = false;
+        box.popTimer = BOX_POP_SEC; // spin-and-pop, then hide
+        box.growTimer = 0;
         r.itemCooldown = 0.6;
+        if (isLocalHumanRacer(r)) {
+          sound.playItemPickup();
+          addCameraShake(r, 0.12);
+        }
 
         // Burst of golden pickup sparkles aligned with box.up (never into upside-down road deck!)
         for (let k = 0; k < 7; k++) {
@@ -841,8 +885,17 @@ export function updatePowerupWorld(dt, time) {
   for (let i = state.activeTraps.length - 1; i >= 0; i--) {
     const trap = state.activeTraps[i];
     trap.life -= dt;
+    trap.age = (trap.age || 0) + dt;
     if (trap.armTimer > 0) trap.armTimer -= dt;
-    if (trap.crystalPivot) trap.crystalPivot.rotation.y += dt * 1.8;
+    // Drop in: lands from above with a bounce, then settles; shrinks away when it expires
+    const dropT = Math.min(1, trap.age / 0.4);
+    const appear = easeOutBack(dropT);
+    const expire = trap.life < 0.35 ? Math.max(0, trap.life / 0.35) : 1;
+    trap.mesh.scale.setScalar(Math.max(0.001, appear * expire));
+    if (trap.crystalPivot) {
+      trap.crystalPivot.rotation.y += dt * 1.8;
+      trap.crystalPivot.position.y = trap.crystalBaseY + (1 - easeOutCubic(dropT)) * 3.2;
+    }
     if (trap.ring) {
       const pulse = 1 + Math.sin(time * 8) * 0.14;
       trap.ring.scale.set(pulse, pulse, 1);
@@ -861,6 +914,8 @@ export function updatePowerupWorld(dt, time) {
         if (didSweepNearU(r.prevU, r.u, trap.u, halfSpanU) && Math.abs(r.lat - trap.lat) < dims.halfW + 1.35) {
           spinOutRacer(r, 'KRYPT-OOF!');
           const tUp = trap.up || worldUp;
+          spawnShockwaveFX({ worldPos: trap.mesh.position.clone(), u: trap.u, dir: 1 }, PALETTE.emerald, 0);
+          if (isLocalHumanRacer(r)) sound.playPop();
           for (let k = 0; k < 10; k++) {
             const pVel = new THREE.Vector3((Math.random() - 0.5) * 20, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 20)
               .addScaledVector(tUp, 4 + Math.random() * 10);
@@ -912,9 +967,10 @@ export function updatePowerupWorld(dt, time) {
         fx.mesh.position.copy(fx.owner.worldPos).addScaledVector(rUp, 1.1);
         if (rf) fx.mesh.quaternion.copy(makeTrackQuaternion(rf));
       }
-      const s = 1 + t * 11.5;
+      // Bursts out fast and decelerates; fade lingers a beat, then goes
+      const s = 1 + easeOutCubic(t) * 11.5;
       fx.mesh.scale.set(s, 1, s);
-      fx.mesh.material.opacity = (1 - t) * 0.92;
+      fx.mesh.material.opacity = (1 - t * t) * 0.92;
     } else if (fx.kind === 'trackingBeam') {
       const f = sampleDirectedTrack(fx.attacker.u, fx.attacker.dir || 1);
       const startPos = fx.attacker.worldPos.clone().addScaledVector(f.up, 1.3);
@@ -922,13 +978,19 @@ export function updatePowerupWorld(dt, time) {
       const endPos = fx.target
         ? fx.target.worldPos.clone().addScaledVector(tf ? tf.up : f.up, 1.1)
         : fx.fallbackEnd;
-      const dist = Math.max(2, startPos.distanceTo(endPos));
-      fx.mesh.position.copy(startPos).lerp(endPos, 0.5);
+      const fullDist = Math.max(2, startPos.distanceTo(endPos));
+      // Beam shoots out from the attacker over ~0.12s, then thins out at the end
+      const reach = easeOutCubic(Math.min(1, fx.age / 0.12));
+      const dist = Math.max(0.5, fullDist * reach);
+      const tipPos = startPos.clone().lerp(endPos, reach);
+      fx.mesh.position.copy(startPos).lerp(tipPos, 0.5);
       fx.mesh.lookAt(endPos);
-      const pulse = (1 - t * 0.35) * (0.85 + Math.sin(time * 42) * 0.25);
+      const thin = t > 0.7 ? 1 - easeOutCubic((t - 0.7) / 0.3) : 1;
+      const pulse = thin * (0.85 + Math.sin(time * 42) * 0.25);
       fx.mesh.scale.set(pulse, pulse, dist);
       fx.mesh.material.opacity = Math.min(1, (1 - t) * 1.4);
       if (fx.extraMesh) {
+        fx.extraMesh.visible = reach > 0.95; // impact flare only once the beam arrives
         fx.extraMesh.position.copy(endPos);
         const os = (1.1 + Math.sin(time * 36) * 0.35) * (1 - t * 0.5);
         fx.extraMesh.scale.set(os, os, os);
@@ -956,7 +1018,8 @@ export function updatePowerupWorld(dt, time) {
         fx.mesh.lookAt(b);
         const thick = 0.7 + Math.sin(time * 50) * 0.45;
         fx.mesh.scale.set(thick, thick, dist);
-        fx.mesh.material.opacity = (1 - t) * 0.9;
+        // Fade in quickly, fade out smoothly
+        fx.mesh.material.opacity = Math.min(1, t / 0.12) * (1 - t * t) * 0.9;
       }
     } else if (fx.kind === 'meteor') {
       // Homing meteor descends along target's local tf.up (never flies through the solid road deck upside-down!)

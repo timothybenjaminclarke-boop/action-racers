@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { updateBlackHoleVisual } from './track/blackHole.js';
 import { HOP_DURATION } from './config/constants.js';
 import { COURSES, GRAND_PRIXS, INTRO_COURSE } from './data/courses.js';
 import { CAR_SCHEMES, RACER_DEFS } from './data/vehicles.js';
@@ -137,6 +138,7 @@ import {
   startGrandPrix,
   populateAdminControls,
   setAdminMode,
+  syncAdminBar,
   openInstructionsDialog,
   setupInstructionsDialogLifecycle,
   bindMenuHooks,
@@ -654,6 +656,7 @@ function resetRace(useCarryoverGrid = false) {
     r.frozenTimer = 0;
     r.spinTimer = 0;
     r.spinAngle = 0;
+    r.spinDuration = 0; r.spinLeftPrev = 0; r.hitBounceTimer = 0; r.hitLift = 0; r.launchTimer = 0; r.launchTarget = 0;
     r.phantomTimer = 0;
     r.magnetTimer = 0;
     r.magnetSlowTimer = 0;
@@ -856,6 +859,7 @@ bindOnlineHooks({
   microStunRacer,
   showFinishScreen: () => showFinishScreen(getSortedRacers),
   setAdminMode,
+  syncAdminBar,
   syncDerivedKeys: inputCtrl.syncDerivedKeys,
 });
 
@@ -1399,11 +1403,7 @@ function animate() {
   }
   // Animate ambient spectacle outside racing (during racing, updateCourseFeatures handles these once!)
   if (state.gameState !== 'racing') {
-    for (const bh of state.courseFeatures.blackHoles) {
-      if (bh.diskPivot) bh.diskPivot.rotation.y += dt * 1.25;
-      if (bh.lensRing) bh.lensRing.rotation.z -= dt * 0.75;
-      if (bh.lensHalo) bh.lensHalo.rotation.x += dt * 0.55;
-    }
+    for (const bh of state.courseFeatures.blackHoles) updateBlackHoleVisual(bh.visual, dt);
     for (const gp of state.courseFeatures.glideLaunchPads) {
       gp.arrows.forEach((a) => {
         const cycle = ((animTime * 1.55 + a.idx * 0.333) % 1);

@@ -122,6 +122,12 @@ export function updatePowerupHUD() {
   function syncSlot(r, slotEl, iconEl, kickerEl, nameEl, keyEl, keyHint) {
     if (!r || !slotEl) return;
     if (r.heldPowerup) {
+      // Pop the slot once when an item locks in (restart the animation if it's already there)
+      if (!slotEl.classList.contains('has-item')) {
+        slotEl.classList.remove('item-pop');
+        void slotEl.offsetWidth;
+        slotEl.classList.add('item-pop');
+      }
       slotEl.classList.add('has-item');
       slotEl.classList.remove('rolling');
       slotEl.style.borderColor = r.heldPowerup.color;

@@ -669,6 +669,28 @@ export class ComicSoundEngine {
     this.playTone(f * 1.25, 0.16, 'sine', 0.10, 0.055);
   }
 
+  // Gift box pickup: a soft "thup" plus a quick sparkling rising arpeggio
+  playItemPickup() {
+    this.playTone(196, 0.09, 'sine', 0.13, 0);
+    [1046.5, 1318.5, 1568, 2093].forEach((f, k) => {
+      this.playTone(f, 0.11, 'triangle', 0.075, 0.03 + k * 0.042);
+    });
+    this.playTone(2637, 0.18, 'sine', 0.045, 0.2);
+  }
+
+  // Ice block shattering: bright falling chirps
+  playIceShatter() {
+    [2349, 1976, 1568, 1175].forEach((f, k) => {
+      this.playTone(f + Math.random() * 60, 0.07, 'triangle', 0.07, k * 0.035);
+    });
+  }
+
+  // Small "pop" for things appearing (mines landing, boxes respawning nearby)
+  playPop() {
+    this.playTone(523.25, 0.05, 'square', 0.05, 0);
+    this.playTone(784, 0.07, 'triangle', 0.06, 0.03);
+  }
+
   playItemTick() {
     this.playTone(680 + Math.random() * 140, 0.04, 'sine', 0.075, 0);
   }

@@ -901,3 +901,52 @@ kbd {
   color: var(--yellow);
   opacity: 1;
 }
+
+/* =========================================================================
+   LOCKED TILES: one padlock logo; hover / focus reveals how to unlock
+   ========================================================================= */
+.lock-tile,
+.lock-tile:hover,
+.lock-tile[aria-pressed="true"] {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 92px;
+  background: rgba(19, 28, 66, 0.45);
+  border: 3px dashed rgba(255, 244, 214, 0.22);
+  box-shadow: none;
+  color: rgba(255, 244, 214, 0.55);
+  cursor: help;
+  opacity: 1;
+  filter: none;
+}
+.course-btn.lock-tile { min-height: 64px; }
+.lock-tile .lock-face,
+.lock-tile .lock-hint {
+  grid-area: 1 / 1;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.lock-tile .lock-logo { width: 30px; height: 30px; display: block; }
+.course-btn.lock-tile .lock-logo { width: 22px; height: 22px; }
+.lock-tile .lock-hint {
+  opacity: 0;
+  transform: translateY(4px);
+  padding: 0 8px;
+  text-align: center;
+  font-size: 0.78rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--cream);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.lock-tile:hover .lock-face,
+.lock-tile:focus-visible .lock-face { opacity: 0; transform: scale(0.8); }
+.lock-tile:hover .lock-hint,
+.lock-tile:focus-visible .lock-hint { opacity: 1; transform: none; }
+.lock-tile:hover,
+.lock-tile:focus-visible {
+  border-color: rgba(255, 234, 0, 0.6);
+  background: rgba(19, 28, 66, 0.8);
+}
+.tab-pill.locked::before { content: '🔒 '; font-size: 0.8em; }

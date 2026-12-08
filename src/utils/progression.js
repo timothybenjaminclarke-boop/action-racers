@@ -140,6 +140,24 @@ export function isGpUnlocked(progress, gpIdx, adminMode = false) {
   return gpIdx <= progress.unlockedGpMax;
 }
 
+const titleCase = (str) => String(str).toLowerCase().replace(/\b\w/g, (ch) => ch.toUpperCase());
+
+/** Plain-language hint shown when hovering a locked cup. */
+export function getGpUnlockReason(progress, grandPrixs, gpIdx) {
+  if (!progress.introCompleted) return 'Finish the intro track to unlock';
+  const prev = grandPrixs[gpIdx - 1];
+  return prev ? `Win the ${titleCase(prev.name)} to unlock` : 'Locked';
+}
+
+/** Plain-language hint shown when hovering a locked track (tracks unlock with their cup). */
+export function getCourseUnlockReason(progress, grandPrixs, courseIdx) {
+  const g = grandPrixs.findIndex((gp) => gp.courseIndices.includes(courseIdx));
+  if (g < 0) return 'Locked';
+  if (!progress.introCompleted) return 'Finish the intro track to unlock';
+  const prev = grandPrixs[g - 1];
+  return prev ? `Win the ${titleCase(prev.name)} to unlock` : 'Locked';
+}
+
 export function isCarTierUnlocked(progress, tier, adminMode = false) {
   if (adminMode) return true;
   if (!progress.introCompleted) return false;
@@ -163,24 +181,17 @@ export function isCarUnlocked(progress, carSchemes, scheme, adminMode = false) {
 }
 
 export function getCarUnlockReason(progress, carSchemes, scheme) {
-  if (!progress.introCompleted) {
-    return 'COMPLETE INTRO TRACK';
-  }
-  if (scheme.tier === 4) {
-    return `WIN ALL 4 CUPS (${progress.wonGps.length}/4)`;
-  }
+  if (!progress.introCompleted) return 'Finish the intro track to unlock';
+  if (scheme.tier === 4) return `Win all 4 cups to unlock (${progress.wonGps.length}/4)`;
   if (!isCarTierUnlocked(progress, scheme.tier, false)) {
-    const cupReq =
-      scheme.tier === 1 ? 'JUSTICE CUP'
-        : scheme.tier === 2 ? 'TITAN CUP'
-          : 'COSMIC CUP';
-    return `WIN ${cupReq} TO UNLOCK`;
+    const cupReq = scheme.tier === 1 ? 'Justice Cup' : scheme.tier === 2 ? 'Titan Cup' : 'Cosmic Cup';
+    return `Win the ${cupReq} to unlock`;
   }
   const slot = getSchemeSlot(scheme);
   if (slot > 0) {
     const tierCars = getTierCars(carSchemes, scheme.tier);
     const prevCar = tierCars.find((s) => getSchemeSlot(s) === slot - 1);
-    return prevCar ? `WIN A RACE WITH ${prevCar.name.toUpperCase()}` : 'LOCKED';
+    return prevCar ? `Win a race with ${prevCar.name} to unlock` : 'Locked';
   }
   return '';
 }
