@@ -425,6 +425,28 @@ export function beginFallToRescue(r) {
       }
     }
   }
+  // Fell at the same spot twice within 30 s? Don't put them back on that split again: respawn on the
+  // main road just past it, so a player can never get stuck in a fall -> rescue -> fall loop.
+  const nowT = state.raceElapsed || 0;
+  let du = Math.abs((r.u || 0) - (r.lastFallU ?? -9));
+  if (du > 0.5) du = 1 - du;
+  const repeatFall = du < 0.04 && nowT - (r.lastFallTime ?? -999) < 30;
+  r.lastFallU = r.u;
+  r.lastFallTime = nowT;
+  if (repeatFall && !r.airWasShortcut && !(state.currentCourse && state.currentCourse.segments)) {
+    for (const sp of (state.currentCourse?.splits || [])) {
+      const tU = r.rescueTargetU;
+      if (tU >= sp.start - 0.004 && tU <= sp.end + 0.004) {
+        const pastU = dir === 1 ? sp.end + 0.008 : sp.start - 0.008;
+        const skip = (pastU - tU) * dir;
+        if (skip > 0 && skip < 0.2) {
+          r.rescueSkipAheadU = (r.rescueSkipAheadU || 0) + skip;
+          r.rescueTargetU = ((pastU % 1) + 1) % 1;
+        }
+        break;
+      }
+    }
+  }
   const tInfo = getRoadDeckInfo(r.rescueTargetU);
   // Never respawn onto a closed drawbridge fork: use the quay road side instead
   const bridgeClosed = drawbridgeBlocksLeftDeck(r.rescueTargetU);
@@ -737,6 +759,7 @@ export function updateFallAndRecovery(r, dt, ctrl = null) {
       r.lat = r.rescueTargetLat;
       r.relYaw = 0;
       r.latVel = 0;
+      r.rescueAssistTimer = 3.0; // brief lane-keeping on split decks right after a rescue
       // Respawn from a standstill with nitro back at its race-start level and no carried-over boost
       r.speed = 0;
       r.nitro = RESPAWN_NITRO(r);
@@ -1814,6 +1837,18 @@ export function updateHumanRacerPhysics(r, ctrl, dt) {
   r.relYaw -= f.curvature * ds;
   r.relYaw = THREE.MathUtils.clamp(r.relYaw, -1.15, 1.15);
 
+  // Just rescued onto a split branch and not steering: gently hold the middle of that branch so
+  // the car follows the branch's curve instead of drifting off into the chasm
+  if ((r.rescueAssistTimer || 0) > 0) {
+    r.rescueAssistTimer -= dt;
+    const deckNow = getRoadDeckInfo(r.u);
+    if (deckNow.isSplit && deckNow.rightDeck && Math.abs(steerInput) < 0.15 && !r.isDrifting) {
+      const deck = r.lat >= (deckNow.leftDeck.max + deckNow.rightDeck.min) * 0.5 ? deckNow.rightDeck : deckNow.leftDeck;
+      const wantYaw = dir * THREE.MathUtils.clamp((deck.center - r.lat) * 0.09, -0.3, 0.3);
+      r.relYaw = THREE.MathUtils.lerp(r.relYaw, wantYaw, Math.min(1, dt * 5));
+    }
+  }
+
   r.latVel = r.speed * sinYaw * dir;
   r.lat += dLat;
 
@@ -1913,7 +1948,8 @@ export function updateHumanRacerPhysics(r, ctrl, dt) {
       r.bumpCooldown = 0.75;
       addCameraShake(r, 0.35);
       sound.playImpact(0.55);
-      spawnComicBubble('SCRAPE!', r.worldPos, 'impact', 0.88);
+      // Only a real smack gets a bubble (small): light wall touches stay quiet so the view stays clear
+      if (impactForce > 1.1) spawnComicBubble('SCRAPE!', r.worldPos, 'impact', 0.62);
     }
   }
 

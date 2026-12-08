@@ -20,7 +20,7 @@ export const COURSES = [
     cupIndex: 0,
     coverTitle: 'METROPOLIS MIDNIGHT',
     coverSub: 'SOLAR SEARCHLIGHTS',
-    bannerTitle: 'METROPOLIS GRAND PRIX',
+    bannerTitle: 'METROPOLIS MIDNIGHT GP',
     mapTitle: 'METROPOLIS',
     theme: 'metropolis',
     mechanicLabel: '☀ SOLAR BEAMS',
@@ -73,9 +73,9 @@ export const COURSES = [
     id: 'fortress',
     issueNum: 2,
     cupIndex: 0,
-    coverTitle: 'FORTRESS OF SOLITUDE',
+    coverTitle: 'KRYPTON HALF-PIPE',
     coverSub: 'GLACIER HALF-PIPE',
-    bannerTitle: 'FORTRESS OF SOLITUDE GP',
+    bannerTitle: 'KRYPTON HALF-PIPE GP',
     mapTitle: 'KRYPTON HALF-PIPE',
     theme: 'fortress',
     mechanicLabel: '❄ HALF-PIPE',
@@ -216,9 +216,9 @@ export const COURSES = [
   {
     id: 'skyscraper',
     issueNum: 4,
-    coverTitle: 'METROPOLIS SKY-SPIRE',
+    coverTitle: 'SKY-SPIRE',
     coverSub: 'CROSSWINDS & UPDRAFTS',
-    bannerTitle: 'METROPOLIS SKY-SPIRE GP',
+    bannerTitle: 'SKY-SPIRE GP',
     mapTitle: 'SKY-SPIRE',
     theme: 'skyscraper',
     mechanicLabel: '💨 CROSSWINDS',
@@ -874,7 +874,7 @@ export const COURSES = [
     coverTitle: 'EVENT HORIZON',
     coverSub: 'BLACK HOLE SPIRAL',
     bannerTitle: 'EVENT HORIZON GP',
-    mapTitle: 'BLACK HOLE',
+    mapTitle: 'EVENT HORIZON',
     theme: 'blackhole',
     mechanicLabel: '🌀 BLACK HOLE',
     mechanicHint: 'WATCH FOR TIME DILATION',
@@ -945,7 +945,7 @@ export const COURSES = [
     coverTitle: 'ASTEROID SLALOM',
     coverSub: 'GRAVITY DRIFT & ROCKS',
     bannerTitle: 'ASTEROID SLALOM GP',
-    mapTitle: 'ASTEROID BELT',
+    mapTitle: 'ASTEROID SLALOM',
     theme: 'asteroids',
     mechanicLabel: '☄ ORBIT DRIFT',
     mechanicHint: 'DRIFT PLANETS • SMASH ROCKS',
@@ -1278,7 +1278,9 @@ export const INTRO_COURSE = {
 // Normalize canonical display fields on every course so menus, HUD, finish screen & a11y never see undefined
 for (const c of COURSES) {
   if (!c.name) c.name = c.coverTitle || c.mapTitle || c.id;
-  if (!c.shortName) c.shortName = c.mapTitle || c.coverTitle || c.id;
+  // One name per track everywhere players read it (menu tiles, cup lists, results, HUD, banner);
+  // the minimap keeps its shorter mapTitle, which is always part of that name
+  if (!c.shortName) c.shortName = c.coverTitle || c.mapTitle || c.id;
   if (!c.issueLabel) c.issueLabel = `ISSUE #${String(c.issueNum || 1).padStart(2, '0')}`;
 }
 
