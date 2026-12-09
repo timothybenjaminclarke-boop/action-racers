@@ -224,15 +224,17 @@ export function spinOutRacer(victim, bubbleWord = 'KRAK-OOM!', duration = 1.95) 
   }
 }
 
-export function spawnKryptoniteTrap(dropper) {
+// Where a mine lands: on the road a little behind the dropper, on the dropper's lane
+function computeTrapSpot(dropper, backMetres = null) {
   const dDir = dropper.dir || 1;
+  const backFrac = backMetres !== null ? backMetres / Math.max(400, state.TRACK_LENGTH || 2400) : 0.0065;
   const isSeg = Boolean(state.currentCourse && state.currentCourse.segments && state.currentCourse.segments.length > 1);
   const numSegs = isSeg ? state.currentCourse.segments.length : 1;
-  let backU = ((dropper.u - 0.0065 * dDir) % 1 + 1) % 1;
+  let backU = ((dropper.u - backFrac * dDir) % 1 + 1) % 1;
   let segIdx = -1;
   if (isSeg) {
     segIdx = Math.floor((((dropper.u % 1) + 1) % 1) * numSegs) % numSegs;
-    backU = THREE.MathUtils.clamp(dropper.u - 0.0065 * dDir, segIdx / numSegs + 0.004, (segIdx + 1) / numSegs - 0.004);
+    backU = THREE.MathUtils.clamp(dropper.u - backFrac * dDir, segIdx / numSegs + 0.004, (segIdx + 1) / numSegs - 0.004);
   }
   const bf = sampleTrack(backU);
   const bInfo = getRoadDeckInfo(backU);
@@ -250,10 +252,29 @@ export function spawnKryptoniteTrap(dropper) {
   const pos = bf.pos.clone()
     .addScaledVector(bf.right, trapLat)
     .addScaledVector(bf.up, 0.06 + bElev);
+  return { u: backU, segIdx, lat: trapLat, pos, quat: makeTrackQuaternion(bf), up: bf.up.clone() };
+}
 
+const TRAP_FORM_TIME = 0.55;
+const TRAP_DROP_TIME = 0.36;
+const _trapV = new THREE.Vector3();
+const _trapV2 = new THREE.Vector3();
+
+/** Mine's spot on the dropper's back bumper while it forms. */
+function trapRearAnchor(dropper, out) {
+  const dims = dropper.collisionDims || { halfLen: 3.25 };
+  const q = dropper.visual?.root?.quaternion;
+  _trapV.set(0, 0, -1);
+  if (q) _trapV.applyQuaternion(q);
+  _trapV2.set(0, 1, 0);
+  if (q) _trapV2.applyQuaternion(q);
+  return out.copy(dropper.worldPos).addScaledVector(_trapV, dims.halfLen + 2.7).addScaledVector(_trapV2, 1.1);
+}
+
+export function spawnKryptoniteTrap(dropper) {
   const group = new THREE.Group();
-  group.position.copy(pos);
-  group.quaternion.copy(makeTrackQuaternion(bf));
+  trapRearAnchor(dropper, group.position);
+  if (dropper.visual?.root) group.quaternion.copy(dropper.visual.root.quaternion);
 
   const crystalPivot = new THREE.Group();
   group.add(crystalPivot);
@@ -283,6 +304,7 @@ export function spawnKryptoniteTrap(dropper) {
   );
   dangerRing.rotation.x = Math.PI / 2;
   dangerRing.position.y = 0.16;
+  dangerRing.visible = false; // only once it has landed
   group.add(dangerRing);
 
   // Cap active traps so rapid drops cannot accumulate unbounded meshes
@@ -296,20 +318,25 @@ export function spawnKryptoniteTrap(dropper) {
 
   scene.add(group);
   state.activeTraps.push({
-    u: backU,
-    segIdx,
-    lat: trapLat,
-    up: bf.up.clone(),
+    // Not on the road yet: u/lat are set when it drops (NaN keeps AI avoidance and hits away)
+    u: NaN,
+    segIdx: -1,
+    lat: NaN,
+    up: worldUp.clone(),
     mesh: group,
     crystalPivot,
     ring: dangerRing,
+    crystalMat,
+    owner: dropper,
     ownerId: dropper.id,
-    armTimer: 0.45,
+    phase: 'forming',
+    phaseT: 0,
+    armTimer: 0.3,
     life: 32,
     age: 0,
     crystalBaseY: crystalPivot ? crystalPivot.position.y : 0,
   });
-  group.scale.setScalar(0.001);
+  crystalPivot.scale.setScalar(0.001);
 }
 
 // Expanded 1.35s Sustained Tracking Heat Vision Laser Beam!
@@ -884,19 +911,81 @@ export function updatePowerupWorld(dt, time) {
   // Update dropped Kryptonite Mines (spin local crystalPivot so road quaternion NEVER corrupts on upside-down/banked tracks!)
   for (let i = state.activeTraps.length - 1; i >= 0; i--) {
     const trap = state.activeTraps[i];
-    trap.life -= dt;
     trap.age = (trap.age || 0) + dt;
+    if (trap.phase === 'forming') {
+      // 1) The crystal grows on the dropper's back bumper, sparkles streaming in to it
+      trap.phaseT += dt;
+      const k = Math.min(1, trap.phaseT / TRAP_FORM_TIME);
+      const owner = trap.owner;
+      if (owner?.worldPos) {
+        trapRearAnchor(owner, trap.mesh.position);
+        if (owner.visual?.root) trap.mesh.quaternion.copy(owner.visual.root.quaternion);
+      }
+      trap.crystalPivot.scale.setScalar(Math.max(0.001, easeOutBack(k) * 0.55));
+      trap.crystalPivot.rotation.y += dt * 6;
+      trap.crystalMat.emissiveIntensity = 0.65 + Math.sin(trap.age * 30) * 0.35;
+      if (Math.random() < 0.7) {
+        _trapV.set((Math.random() - 0.5), Math.random() * 0.6, (Math.random() - 0.5)).normalize().multiplyScalar(3.2);
+        _trapV2.copy(trap.mesh.position).add(_trapV);
+        spawnKirbyParticle(_trapV2, _trapV.clone().multiplyScalar(-4.5), 'krackle');
+      }
+      if (k >= 1 || !owner || owner.recoveryState !== 'none') {
+        // 2) Break off and drop to the road behind the car
+        // Land right below where it breaks off (just behind the bumper)
+        const dims = owner?.collisionDims || { halfLen: 3.25 };
+        const spot = computeTrapSpot(owner || { u: 0, lat: 0, dir: 1 }, dims.halfLen + 3.2);
+        trap.u = spot.u;
+        trap.segIdx = spot.segIdx;
+        trap.lat = spot.lat;
+        trap.up = spot.up;
+        trap.dropFrom = trap.mesh.position.clone();
+        trap.dropFromQuat = trap.mesh.quaternion.clone();
+        trap.dropTo = spot.pos;
+        trap.dropToQuat = spot.quat;
+        trap.phase = 'dropping';
+        trap.phaseT = 0;
+      }
+      continue;
+    }
+    if (trap.phase === 'dropping') {
+      trap.phaseT += dt;
+      const k = Math.min(1, trap.phaseT / TRAP_DROP_TIME);
+      const fall = k * k; // accelerates down
+      trap.mesh.position.lerpVectors(trap.dropFrom, trap.dropTo, fall).addScaledVector(trap.up, Math.sin(k * Math.PI) * 1.1);
+      trap.mesh.quaternion.slerpQuaternions(trap.dropFromQuat, trap.dropToQuat, easeOutCubic(k));
+      trap.crystalPivot.scale.setScalar(0.55 + 0.45 * easeOutCubic(k));
+      trap.crystalPivot.rotation.y += dt * 9;
+      if (k >= 1) {
+        // Slam: burst + ring ping, then it settles and arms
+        trap.phase = 'armed';
+        trap.landT = 0;
+        trap.ring.visible = true;
+        for (let q = 0; q < 12; q++) {
+          const a = (q / 12) * Math.PI * 2;
+          const v = new THREE.Vector3(Math.cos(a) * 9, 0, Math.sin(a) * 9).addScaledVector(trap.up, 3 + Math.random() * 3);
+          spawnKirbyParticle(trap.mesh.position.clone().addScaledVector(trap.up, 0.4), v, q % 3 ? 'krackle' : 'smoke');
+        }
+        if (trap.owner && isLocalHumanRacer(trap.owner)) sound.playTone(196, 0.12, 'triangle', 0.1);
+      }
+      continue;
+    }
+    trap.life -= dt;
     if (trap.armTimer > 0) trap.armTimer -= dt;
-    // Drop in: lands from above with a bounce, then settles; shrinks away when it expires
-    const dropT = Math.min(1, trap.age / 0.4);
-    const appear = easeOutBack(dropT);
+    trap.landT = (trap.landT || 0) + dt;
+    // Landed: a squash-and-settle on impact; shrinks away when it expires
+    const settle = trap.landT < 0.3 ? 1 + Math.sin((trap.landT / 0.3) * Math.PI) * 0.18 : 1;
     const expire = trap.life < 0.35 ? Math.max(0, trap.life / 0.35) : 1;
-    trap.mesh.scale.setScalar(Math.max(0.001, appear * expire));
+    trap.mesh.scale.set(expire, Math.max(0.001, expire / settle), expire);
     if (trap.crystalPivot) {
       trap.crystalPivot.rotation.y += dt * 1.8;
-      trap.crystalPivot.position.y = trap.crystalBaseY + (1 - easeOutCubic(dropT)) * 3.2;
+      trap.crystalPivot.position.y = trap.crystalBaseY;
     }
-    if (trap.ring) {
+    if (trap.landT < 0.45) {
+      const ping = 1 + (trap.landT / 0.45) * 1.6;
+      trap.ring.scale.set(ping, ping, 1);
+      trap.ring.material.opacity = 1;
+    }
+    if (trap.ring && trap.landT >= 0.45) {
       const pulse = 1 + Math.sin(time * 8) * 0.14;
       trap.ring.scale.set(pulse, pulse, 1);
     }
