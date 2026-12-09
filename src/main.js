@@ -165,6 +165,7 @@ import { resetCarnival, buildCarnivalPadRings, updateCarnival } from './track/ca
 import { funnelBank } from './utils/maelstromMath.js';
 import { buildMaelstromDecor, getMaelstromEnginePitch, updateMaelstrom } from './track/maelstrom.js';
 import { buildFoundryDecor, updateFoundry } from './track/foundry.js';
+import { updateDreadnought } from './track/dreadnought.js';
 import { updateStorm, takeStormCaption } from './track/storm.js';
 import { sanitizeRoomCode } from './utils/protocol.js';
 import { getNextUnlockedCourseIdx } from './utils/progression.js';
@@ -1493,6 +1494,7 @@ function animate() {
     for (const bh of state.courseFeatures.blackHoles) updateBlackHoleVisual(bh.visual, dt);
     updateMaelstrom(dt);
     updateFoundry(dt);
+    updateDreadnought(dt);
     for (const gp of state.courseFeatures.glideLaunchPads) {
       gp.arrows.forEach((a) => {
         const cycle = ((animTime * 1.55 + a.idx * 0.333) % 1);

@@ -12,6 +12,7 @@
 //                  #11 oa (Cosmic Cup)       #12 watchtower (Cosmic Cup)  #13 blackhole (Infinity Cup)
 //                  #15 wormhole (Infinity Cup)   #05 space / Galactic Warpway (Cosmic Cup, 2026-12: replaced by Maelstrom)
 //                  #09 apokolips / Apokolips Forge (Titan Cup, 2026-12: replaced by Crossfire Foundry)
+//                  #16 starbattle / Star-Fleet Clash (Infinity Cup, 2026-12: replaced by Dreadnought Run)
 // Why retired (see play-test notes): watchtower had a glide-pad respawn loop (73 AI falls in
 // 150s); oa's slalom gates / hard-light zones were decoration only; wormhole & blackhole were
 // generic space tracks; atlantis, themyscira & phantom were replaced by request.
@@ -658,5 +659,80 @@ export const RETIRED_COURSES = [
       { u: 0.95, lat: 0 }
     ],
     itemRows: [0.09, 0.26, 0.43, 0.61, 0.78, 0.93]
+  },
+  {
+    id: 'starbattle',
+    issueNum: 16,
+    coverTitle: 'STAR-FLEET CLASH',
+    coverSub: 'LASERS & DRONES',
+    bannerTitle: 'STAR-FLEET CLASH GP',
+    mapTitle: 'STAR-FLEET',
+    theme: 'starbattle',
+    mechanicLabel: '🚀 STAR-FLEET',
+    mechanicHint: 'DODGE LASERS • RAM DRONES',
+    width: 28,
+    samples: 620,
+    fogColor: 0x0a071c,
+    fogDensity: 0.00050,
+    abyssColor: 0x040510,
+    splits: [
+      { start: 0.21, end: 0.34, maxGap: 6.2, extraOut: 12.5, leftElev: 4.5, rightElev: -4.0 }
+    ],
+    openDropZones: [
+      { start: 0.20, end: 0.35 }
+    ],
+    // Dodgeable Active Space Interruptions #1: Telegraphed Orbital Turbolaser Strikes (single lane only!)
+    orbitalStrikes: [
+      { u: 0.11, lat: -6.5, phase: 0.0, color: 0xff1744 },
+      { u: 0.16, lat:  6.5, phase: 1.8, color: 0x00e5ff },
+      { u: 0.38, lat:  0.0, phase: 0.7, color: 0xff1744 },
+      { u: 0.45, lat: -7.0, phase: 2.3, color: 0x00e5ff },
+      { u: 0.55, lat:  7.0, phase: 1.1, color: 0xff1744 },
+      { u: 0.66, lat:  0.0, phase: 2.9, color: 0xffab00 },
+      { u: 0.76, lat: -6.5, phase: 0.5, color: 0x00e5ff },
+      { u: 0.85, lat:  6.5, phase: 2.0, color: 0xff1744 },
+      { u: 0.92, lat:  0.0, phase: 1.3, color: 0x00e5ff }
+    ],
+    // Dodgeable Active Space Interruptions #2: Gliding Cross-Track Starfighter Plasma Drones!
+    battleSweeps: [
+      { u: 0.075, speed: 1.55, amp: 9.2, phase: 0.0 },
+      { u: 0.415, speed: 1.75, amp: 9.5, phase: 1.9 },
+      { u: 0.505, speed: 1.65, amp: 9.2, phase: 3.4 },
+      { u: 0.615, speed: 1.85, amp: 9.5, phase: 0.8 },
+      { u: 0.715, speed: 1.60, amp: 9.0, phase: 2.6 },
+      { u: 0.890, speed: 1.80, amp: 9.5, phase: 4.5 }
+    ],
+    controlPoints: [
+      new THREE.Vector3(0,    44,  140),  // 0: Flagship Launch Deck
+      new THREE.Vector3(0,    44,  -50),  // 1: Fighter Trench Run
+      new THREE.Vector3(55,   48, -210),  // 2: Cruiser Bow Sweep
+      new THREE.Vector3(200,  54, -310),  // 3: Dreadnought Split Entry
+      new THREE.Vector3(365,  60, -285),  // 4: DREADNOUGHT TWIN BOARDING BRIDGES
+      new THREE.Vector3(465,  68, -155),  // 5: Climb to Flagship Overpass
+      new THREE.Vector3(440,  78,   10),  // 6: High Broadside Corridor
+      new THREE.Vector3(305,  84,  110),  // 7: FLAGSHIP OVERPASS UPPER (y=84 over y=14!)
+      new THREE.Vector3(135,  82,  145),  // 8: High Cruiser Crossing (y=82 over y=44!)
+      new THREE.Vector3(-60,  76,  215),  // 9: High Starfighter Flyover
+      new THREE.Vector3(-200, 42,  260),  // 10: Outer Flank Descent
+      new THREE.Vector3(-235, 16,  135),  // 11: Low Flank Sweep
+      new THREE.Vector3(-125, 14,   20),  // 12: Underpass Approach
+      new THREE.Vector3(50,   14,   15),  // 13: Low Shield-Gate Run (y=14 under y=44!)
+      new THREE.Vector3(210,  16,   75),  // 14: FLAGSHIP UNDERPASS LOWER (y=16 under y=84!)
+      new THREE.Vector3(300,  26,  210),  // 15: Underpass Exit Sweep
+      new THREE.Vector3(170,  38,  330),  // 16: Aft Dreadnought Arc
+      new THREE.Vector3(15,   44,  295)   // 17: Final Laser Gauntlet to Launch Deck
+    ],
+    boostPads: [
+      { u: 0.04, lat: 0 },
+      { u: 0.18, lat: 0 },
+      { u: 0.27, lat: -14.0 },
+      { u: 0.28, lat:  14.0 },
+      { u: 0.43, lat: 4.5 },
+      { u: 0.58, lat: -4.5 },
+      { u: 0.74, lat: 0 },
+      { u: 0.88, lat: 0 },
+      { u: 0.96, lat: 0 }
+    ],
+    itemRows: [0.09, 0.27, 0.47, 0.64, 0.80, 0.94]
   },
 ];

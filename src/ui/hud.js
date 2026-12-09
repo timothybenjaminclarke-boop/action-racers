@@ -10,6 +10,7 @@ import { getDrawbridgeHud } from '../track/drawbridge.js';
 import { getThermalHud } from '../track/thermals.js';
 import { getMaelstromHud } from '../track/maelstrom.js';
 import { getFoundryHud } from '../track/foundry.js';
+import { getDreadnoughtHud } from '../track/dreadnought.js';
 import { getCarnivalBeatPhase } from '../track/carnival.js';
 import { getMonorailHud } from '../track/monorail.js';
 import { getStormHud } from '../track/storm.js';
@@ -527,10 +528,12 @@ export function updateHUD(dt, getSortedRacersFn) {
       label = '🌀 CORKSCREW';
       val = '360° GRAVITY';
       hot = primary.isBoosting;
-    } else if (c.id === 'starbattle') {
-      label = '⚔ STAR-FLEET';
-      val = 'DODGE STRIKES';
-      hot = primary.shieldTimer > 0;
+    } else if (c.id === 'dreadnought') {
+      label = '🚨 DREADNOUGHT';
+      const dh = getDreadnoughtHud(primary);
+      val = dh ? dh.val : 'RED ALERT';
+      hot = Boolean(dh && dh.hot);
+      warn = Boolean(dh && dh.warn);
     }
 
     setText('tm_lbl', dom.trackMechLabelEl, label);
