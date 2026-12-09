@@ -21,6 +21,7 @@ import {
 import { buildDrawbridge } from './drawbridge.js';
 import { buildThermals } from './thermals.js';
 import { buildMaelstrom } from './maelstrom.js';
+import { buildFoundry } from './foundry.js';
 import { buildMonorail } from './monorail.js';
 import { buildStorm } from './storm.js';
 import { buildBlackHoleVisual } from './blackHole.js';
@@ -957,5 +958,8 @@ course.hydroTunnels.forEach((tun) => {
 
   // 13. MAELSTROM WHIRLPOOL (funnel, drain lip, high line, debris, arches)
   buildMaelstrom(course);
+
+  // 14. CROSSFIRE FOUNDRY JUMPS, PISTONS, CONVEYORS, SLAG, MOLTEN RIVERS
+  buildFoundry(course);
 }
 

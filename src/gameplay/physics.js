@@ -31,6 +31,7 @@ import { laySkidMarks, SKID_MARK_SPACING } from '../fx/skidMarks.js';
 import { advanceImpactFeel, approach01, easeOutBack, exhaustFlame } from '../utils/impactFeel.js';
 import { updateThermals, applyThermalToRacer } from '../track/thermals.js';
 import { updateMaelstrom, getMaelstromInfo, applyVortexPull, applyFunnelBands } from '../track/maelstrom.js';
+import { updateFoundry, applyFoundryToRacer, getFoundryAiTarget } from '../track/foundry.js';
 import { gradeEffects, climbBleed, funnelHold } from '../utils/maelstromMath.js';
 import { nextCombo, beatBonus } from '../utils/beatMath.js';
 import { updateMonorail, applyMonorailToRacer, isNearMonorail } from '../track/monorail.js';
@@ -850,7 +851,7 @@ export function syncRacerStatusVisuals(r, dt) {
     r.visual.dizzyRing.visible = showDizzy;
     if (showDizzy) r.visual.dizzyRing.rotation.y += dt * 7.5;
   }
-  if (r.visual.gliderWings) r.visual.gliderWings.visible = (r.glideTimer || 0) > 0 || (r.airLift || 0) > 0.5;
+  if (r.visual.gliderWings) r.visual.gliderWings.visible = (r.glideTimer || 0) > 0 || ((r.airLift || 0) > 0.5 && !(r.foundryJumpIdx >= 0));
 }
 
 // Driving on an Elevated Upper Shorter Golden Sky-Bridge (supports Player 1, Player 2 & AI!)
@@ -1426,7 +1427,7 @@ export function updateRacerTransform(r, dt) {
   r.visual.root.quaternion.copy(trackQuat).multiply(pipeQuat).multiply(yawQuat).multiply(rollQuat);
   // Updraft Canyon: pitch the nose along the flight arc (up on the climb, down on the descent)
   if (r.airPitch) r.visual.root.quaternion.multiply(_airPitchQuat.setFromAxisAngle(_xAxis, -r.airPitch));
-  if (r.visual.gliderWings) r.visual.gliderWings.visible = (r.glideTimer || 0) > 0 || (r.airLift || 0) > 0.5;
+  if (r.visual.gliderWings) r.visual.gliderWings.visible = (r.glideTimer || 0) > 0 || ((r.airLift || 0) > 0.5 && !(r.foundryJumpIdx >= 0));
 
   if (r.phantomTimer > 0) {
     r.visual.root.visible = true;
@@ -2112,6 +2113,7 @@ export function updateCourseFeatures(dt, time) {
   // 0a. Updraft Canyon wind columns + rings
   updateThermals(dt, time);
   updateMaelstrom(dt);
+  updateFoundry(dt);
 
   // 0b. Monorail Junction train (horn + caption on departure for players near the straight)
   if (updateMonorail(dt, time) && state.racers.some((r) => isNearMonorail(r))) {
@@ -2317,6 +2319,9 @@ export function updateCourseFeatures(dt, time) {
 
     // Updraft Canyon: catch vents, ride the arc, collect rings
     if (simulatedHere) applyThermalToRacer(r, THERMAL_EVENTS);
+
+    // Crossfire Foundry: jumps, landings, pistons, conveyors, slag
+    if (simulatedHere) applyFoundryToRacer(r, dt);
 
     // Storm Coast: slick storm puddles / dawn boost puddles (per car's own lap)
     if (simulatedHere) applyStormToRacer(r, (rr) => {
@@ -2891,6 +2896,12 @@ export function updateAIRacer(r, dt) {
     }
     const line = r.aiMaelHigh ? 11.5 : 1.5; // the pull drags AI ~2-3 m inward of its aim
     r.aiTargetLat = -aiMael.inward * line + Math.sin((r.u + (r.aiLanePref || 0)) * 90) * 1.2;
+  }
+
+  // Crossfire Foundry: safe piston side, off the slag, lined up for the ramps
+  {
+    const ft = getFoundryAiTarget(r);
+    if (ft !== null) r.aiTargetLat = ft;
   }
 
   // Allow AI state.racers to seamlessly take Themyscira twisting upper tracks when aligned!

@@ -96,12 +96,13 @@ function endLift(r) {
  */
 export function applyThermalToRacer(r, events = {}) {
   const list = state.courseFeatures.thermals;
+  // Only ever clear a lift the thermals started (Crossfire Foundry jumps use airLift too)
   if (!list || !list.length) {
-    if (r.airLift) endLift(r);
+    if (r.thermalIdx >= 0) endLift(r);
     return;
   }
   if (r.recoveryState !== 'none' || r.onShortcut || r.activeJumpDeckIdx >= 0 || (r.dir || 1) !== 1) {
-    if (r.thermalIdx >= 0 || r.airLift) endLift(r);
+    if (r.thermalIdx >= 0) endLift(r);
     return;
   }
 

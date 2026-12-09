@@ -9,6 +9,7 @@ import { getHalfPipeProfile, getCoursePhysics } from '../track/trackEngine.js';
 import { getDrawbridgeHud } from '../track/drawbridge.js';
 import { getThermalHud } from '../track/thermals.js';
 import { getMaelstromHud } from '../track/maelstrom.js';
+import { getFoundryHud } from '../track/foundry.js';
 import { getCarnivalBeatPhase } from '../track/carnival.js';
 import { getMonorailHud } from '../track/monorail.js';
 import { getStormHud } from '../track/storm.js';
@@ -456,10 +457,12 @@ export function updateHUD(dt, getSortedRacersFn) {
       label = '▲ SKY-ARENA';
       val = primary.activeJumpDeckIdx >= 0 ? 'UPPER DECK!' : 'HIT RAMPS';
       hot = primary.activeJumpDeckIdx >= 0;
-    } else if (c.id === 'apokolips') {
-      label = '🔥 MAGMA FORGE';
-      val = primary.isDrifting ? 'OVERHEAT DRIFT!' : 'DODGE GEYSERS';
-      hot = primary.isDrifting;
+    } else if (c.id === 'foundry') {
+      label = '⚙ FOUNDRY';
+      const fh = getFoundryHud(primary);
+      val = fh ? fh.val : 'CROSSFIRE JUMPS';
+      hot = Boolean(fh && fh.hot);
+      warn = Boolean(fh && fh.warn);
     } else if (c.id === 'speedforce') {
       label = '⚡ FLOW CHAIN';
       const ch = primary.lightningChain || 0;

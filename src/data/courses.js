@@ -587,80 +587,74 @@ export const COURSES = [
     itemRows: [0.1132, 0.247, 0.4167, 0.6396, 0.8499, 0.9649]
   },
   {
-    id: 'apokolips',
+    id: 'foundry',
     issueNum: 9,
-    coverTitle: 'APOKOLIPS FORGE',
-    coverSub: 'LAVA SPIRAL & GEYSERS',
-    bannerTitle: 'APOKOLIPS FORGE GP',
-    mapTitle: 'APOKOLIPS',
-    theme: 'apokolips',
-    mechanicLabel: '🌋 LAVA GEYSERS',
-    mechanicHint: 'DODGE LAVA GEYSERS',
+    coverTitle: 'CROSSFIRE FOUNDRY',
+    coverSub: 'BRAIDED JUMPS & CRUSHERS',
+    bannerTitle: 'CROSSFIRE FOUNDRY GP',
+    mapTitle: 'FOUNDRY',
+    theme: 'foundry',
+    mechanicLabel: '⚙ CROSSFIRE JUMPS',
+    mechanicHint: 'LINE UP STRAIGHT • PICK THE SAFE PISTON SIDE',
+    allowCrestAirtime: false,
     width: 28,
-    samples: 660,
-    fogColor: 0x210607,
-    fogDensity: 0.00095,
-    abyssColor: 0x3b0900,
-    lavaGeysers: [
-      { u: 0.13, lat: -6.5, phase: 0.0 },
-      { u: 0.18, lat:  6.5, phase: 1.6 },
-      { u: 0.34, lat:  0.0, phase: 0.8 },
-      { u: 0.46, lat: -6.0, phase: 2.2 },
-      { u: 0.52, lat:  6.0, phase: 0.4 },
-      { u: 0.67, lat: -5.5, phase: 1.4 },
-      { u: 0.78, lat:  5.5, phase: 2.6 },
-      { u: 0.86, lat: -5.5, phase: 1.0 }
+    samples: 700,
+    fogColor: 0x1a0907,
+    fogDensity: 0.00085,
+    abyssColor: 0x2a0a04,
+    splits: [],
+    openDropZones: [],
+    // Track fractions below are re-derived from the trefoil layout (tests/foundry.test.js checks them).
+    // Each jump: the road is missing over the lower strand between gapStart and gapEnd; every car
+    // rides a tethered arc from takeoffU to landU.
+    crossoverJumps: [
+      { takeoffU: 0.136, landU: 0.183, height: 7.5, gapStart: 0.148, gapEnd: 0.170 },
+      { takeoffU: 0.470, landU: 0.516, height: 7.5, gapStart: 0.482, gapEnd: 0.503 },
+      { takeoffU: 0.803, landU: 0.850, height: 7.5, gapStart: 0.815, gapEnd: 0.837 }
     ],
-    splits: [
-      { start: 0.22, end: 0.31, maxGap: 5.4, extraOut: 11.5, leftElev: 3.0, rightElev: -2.0 }
+    // Crushers on the 2nd and 3rd landings: each covers one half of the road and they alternate
+    pistons: [
+      { start: 0.514, end: 0.530, side: -1, period: 3.2, offset: 0.0 },
+      { start: 0.514, end: 0.530, side: 1, period: 3.2, offset: 1.6 },
+      { start: 0.848, end: 0.864, side: 1, period: 2.8, offset: 0.4 },
+      { start: 0.848, end: 0.864, side: -1, period: 2.8, offset: 1.8 }
     ],
-    // Keep the 1.75-turn volcano spiral guardrailed so cars never get flung off the curved helix!
-    openDropZones: [
-      { start: 0.21, end: 0.32 }
+    conveyors: [
+      { start: 0.29, end: 0.335, dir: 1, strength: 6.0 },
+      { start: 0.625, end: 0.67, dir: -1, strength: 6.0 }
     ],
+    // Slag on the outside of the three lobe corners (outside is -lat on this layout)
+    slagStrips: [
+      { start: 0.021, end: 0.081, side: -1, width: 5.0 },
+      { start: 0.355, end: 0.415, side: -1, width: 5.0 },
+      { start: 0.689, end: 0.749, side: -1, width: 5.0 }
+    ],
+    flyoverShots: [
+      { kind: 'orbit', center: { x: 0, y: 30, z: 0 }, radius: 330, height: 120, sweep: 1.1 },
+      { kind: 'side', u: 0.462, side: 1 }
+    ],
+    // Trefoil knot: the road crosses itself 3 times, alternating over / under (y 22 low, 38 high)
     controlPoints: (() => {
-      const pts = [
-        new THREE.Vector3(0, 26, 120),
-        new THREE.Vector3(0, 26, -60),
-        new THREE.Vector3(50, 32, -215),
-        new THREE.Vector3(180, 42, -305),
-        new THREE.Vector3(335, 48, -275),
-        new THREE.Vector3(435, 38, -150),
-        new THREE.Vector3(410, 22, 10),
-        new THREE.Vector3(285, 18, 75),
-        new THREE.Vector3(375, 24, 215),
-        new THREE.Vector3(295, 32, 345),
-        new THREE.Vector3(125, 34, 385),
-        new THREE.Vector3(-55, 22, 365)
-      ];
-      // 1.75-Turn Rising Volcanic Magma Spiral (37m+ clearance, smooth guarded exit!)
-      for (let k = 0; k < 15; k++) {
-        const frac = k / 14;
-        const th = 0.5 * Math.PI + frac * (3.5 * Math.PI);
+      const pts = [];
+      const S = 95, A = 11, n = 30, t0 = 0.777 * Math.PI * 2;
+      for (let k = 0; k < n; k++) {
+        const t = (k / n) * Math.PI * 2 + t0;
         pts.push(new THREE.Vector3(
-          -175 + 88 * Math.cos(th),
-          16 + frac * 68,
-          225 + 88 * Math.sin(th)
+          (Math.sin(t) + 2 * Math.sin(2 * t)) * S,
+          30 - A * Math.sin(3 * t),
+          (Math.cos(t) - 2 * Math.cos(2 * t)) * S
         ));
       }
-      pts.push(
-        new THREE.Vector3(-74, 72, 310),
-        new THREE.Vector3(12, 48, 305),
-        new THREE.Vector3(10, 30, 220)
-      );
       return pts;
     })(),
     boostPads: [
-      { u: 0.05, lat: 0 },
-      { u: 0.26, lat: -13.0 },
-      { u: 0.27, lat: 13.0 },
-      { u: 0.40, lat: 0 },
-      { u: 0.59, lat: 0 },
-      { u: 0.74, lat: 3.5 },
-      { u: 0.85, lat: -3.5 },
-      { u: 0.95, lat: 0 }
+      { u: 0.115, lat: 0 },
+      { u: 0.45,  lat: 0 },
+      { u: 0.60,  lat: 4 },
+      { u: 0.785, lat: 0 },
+      { u: 0.95,  lat: -4 }
     ],
-    itemRows: [0.09, 0.26, 0.43, 0.61, 0.78, 0.93]
+    itemRows: [0.09, 0.25, 0.42, 0.56, 0.66, 0.90]
   },
   {
     id: 'speedforce',
@@ -1181,7 +1175,7 @@ export const GRAND_PRIXS = [
     difficultyLabel: 'HARD',
     aiSpeedScale: 1.11,
     aiCarTier: 1,
-    courseIndices: [3, 2, 7, 8], // Sky-Spire, Monorail Junction, Updraft Canyon, Apokolips Forge
+    courseIndices: [3, 2, 7, 8], // Sky-Spire, Monorail Junction, Updraft Canyon, Crossfire Foundry
     unlocksGp: 2,
     unlocksCarTier: 2,
     unlockText: 'UNLOCKED: COSMIC CUP + LEAGUE 3 CARS!',

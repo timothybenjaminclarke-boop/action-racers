@@ -1338,6 +1338,10 @@ const THEME_FACTORIES = {
   phantom: () => ({ sky: createPhantomSkyTexture(), road: createPhantomRoadTexture() }),
   skyscraper: () => ({ sky: createSkylineSkyTexture(), road: createSkylineRoadTexture() }),
   space: () => ({ sky: createSpaceSkyTexture(), road: createSpaceRoadTexture() }),
+  foundry: () => ({
+    sky: createThemedSkyTexture([[0,'#0b0303'],[0.4,'#2a0a06'],[0.75,'#6b1a08'],[1,'#ff6d00']], 'rgba(255,109,0,0.08)', { x: 300, y: 330, r: 220, color: 'rgba(255,120,0,0.5)', core: '#ffd180', coreR: 34 }, '#ffcc80'),
+    road: createThemedRoadTexture('#1e1714', 'rgba(255,145,0,0.08)', '#ff6d00', '#ffd54f', '#ffcc80', 80),
+  }),
   maelstrom: () => ({
     sky: createThemedSkyTexture([[0,'#010a10'],[0.35,'#03303d'],[0.7,'#0a6f7a'],[1,'#7ff5e6']], 'rgba(127,245,230,0.08)', { x: 512, y: 300, r: 300, color: 'rgba(160,255,240,0.45)', core: '#ffffff', coreR: 40 }, '#d9fff8'),
     road: createThemedRoadTexture('#062a33', 'rgba(127,245,230,0.09)', '#00e5ff', '#ffd54f', '#b2fff4', 80),

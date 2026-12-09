@@ -11,6 +11,7 @@
 // Original slots:  #03 phantom (Titan Cup)   #07 atlantis (Justice Cup)   #08 themyscira (Titan Cup)
 //                  #11 oa (Cosmic Cup)       #12 watchtower (Cosmic Cup)  #13 blackhole (Infinity Cup)
 //                  #15 wormhole (Infinity Cup)   #05 space / Galactic Warpway (Cosmic Cup, 2026-12: replaced by Maelstrom)
+//                  #09 apokolips / Apokolips Forge (Titan Cup, 2026-12: replaced by Crossfire Foundry)
 // Why retired (see play-test notes): watchtower had a glide-pad respawn loop (73 AI falls in
 // 150s); oa's slalom gates / hard-light zones were decoration only; wormhole & blackhole were
 // generic space tracks; atlantis, themyscira & phantom were replaced by request.
@@ -581,5 +582,81 @@ export const RETIRED_COURSES = [
       { u: 0.96,  lat: 0 }
     ],
     itemRows: [0.15, 0.31, 0.41, 0.57, 0.68, 0.82, 0.91]
+  },
+  {
+    id: 'apokolips',
+    issueNum: 9,
+    coverTitle: 'APOKOLIPS FORGE',
+    coverSub: 'LAVA SPIRAL & GEYSERS',
+    bannerTitle: 'APOKOLIPS FORGE GP',
+    mapTitle: 'APOKOLIPS',
+    theme: 'apokolips',
+    mechanicLabel: '🌋 LAVA GEYSERS',
+    mechanicHint: 'DODGE LAVA GEYSERS',
+    width: 28,
+    samples: 660,
+    fogColor: 0x210607,
+    fogDensity: 0.00095,
+    abyssColor: 0x3b0900,
+    lavaGeysers: [
+      { u: 0.13, lat: -6.5, phase: 0.0 },
+      { u: 0.18, lat:  6.5, phase: 1.6 },
+      { u: 0.34, lat:  0.0, phase: 0.8 },
+      { u: 0.46, lat: -6.0, phase: 2.2 },
+      { u: 0.52, lat:  6.0, phase: 0.4 },
+      { u: 0.67, lat: -5.5, phase: 1.4 },
+      { u: 0.78, lat:  5.5, phase: 2.6 },
+      { u: 0.86, lat: -5.5, phase: 1.0 }
+    ],
+    splits: [
+      { start: 0.22, end: 0.31, maxGap: 5.4, extraOut: 11.5, leftElev: 3.0, rightElev: -2.0 }
+    ],
+    // Keep the 1.75-turn volcano spiral guardrailed so cars never get flung off the curved helix!
+    openDropZones: [
+      { start: 0.21, end: 0.32 }
+    ],
+    controlPoints: (() => {
+      const pts = [
+        new THREE.Vector3(0, 26, 120),
+        new THREE.Vector3(0, 26, -60),
+        new THREE.Vector3(50, 32, -215),
+        new THREE.Vector3(180, 42, -305),
+        new THREE.Vector3(335, 48, -275),
+        new THREE.Vector3(435, 38, -150),
+        new THREE.Vector3(410, 22, 10),
+        new THREE.Vector3(285, 18, 75),
+        new THREE.Vector3(375, 24, 215),
+        new THREE.Vector3(295, 32, 345),
+        new THREE.Vector3(125, 34, 385),
+        new THREE.Vector3(-55, 22, 365)
+      ];
+      // 1.75-Turn Rising Volcanic Magma Spiral (37m+ clearance, smooth guarded exit!)
+      for (let k = 0; k < 15; k++) {
+        const frac = k / 14;
+        const th = 0.5 * Math.PI + frac * (3.5 * Math.PI);
+        pts.push(new THREE.Vector3(
+          -175 + 88 * Math.cos(th),
+          16 + frac * 68,
+          225 + 88 * Math.sin(th)
+        ));
+      }
+      pts.push(
+        new THREE.Vector3(-74, 72, 310),
+        new THREE.Vector3(12, 48, 305),
+        new THREE.Vector3(10, 30, 220)
+      );
+      return pts;
+    })(),
+    boostPads: [
+      { u: 0.05, lat: 0 },
+      { u: 0.26, lat: -13.0 },
+      { u: 0.27, lat: 13.0 },
+      { u: 0.40, lat: 0 },
+      { u: 0.59, lat: 0 },
+      { u: 0.74, lat: 3.5 },
+      { u: 0.85, lat: -3.5 },
+      { u: 0.95, lat: 0 }
+    ],
+    itemRows: [0.09, 0.26, 0.43, 0.61, 0.78, 0.93]
   },
 ];
