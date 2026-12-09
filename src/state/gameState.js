@@ -64,6 +64,7 @@ export const state = {
     maelstrom: null,
     foundry: null,
     dreadnought: null,
+    rooftops: null,
   },
 
   // Racers & selections

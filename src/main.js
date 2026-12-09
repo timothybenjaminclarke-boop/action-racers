@@ -166,6 +166,7 @@ import { funnelBank } from './utils/maelstromMath.js';
 import { buildMaelstromDecor, getMaelstromEnginePitch, updateMaelstrom } from './track/maelstrom.js';
 import { buildFoundryDecor, updateFoundry } from './track/foundry.js';
 import { updateDreadnought } from './track/dreadnought.js';
+import { updateRooftops } from './track/rooftops.js';
 import { updateStorm, takeStormCaption } from './track/storm.js';
 import { sanitizeRoomCode } from './utils/protocol.js';
 import { getNextUnlockedCourseIdx } from './utils/progression.js';
@@ -1495,6 +1496,7 @@ function animate() {
     updateMaelstrom(dt);
     updateFoundry(dt);
     updateDreadnought(dt);
+    updateRooftops(dt);
     for (const gp of state.courseFeatures.glideLaunchPads) {
       gp.arrows.forEach((a) => {
         const cycle = ((animTime * 1.55 + a.idx * 0.333) % 1);

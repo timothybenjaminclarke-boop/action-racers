@@ -11,6 +11,7 @@ import { getThermalHud } from '../track/thermals.js';
 import { getMaelstromHud } from '../track/maelstrom.js';
 import { getFoundryHud } from '../track/foundry.js';
 import { getDreadnoughtHud } from '../track/dreadnought.js';
+import { getRooftopsHud } from '../track/rooftops.js';
 import { getCarnivalBeatPhase } from '../track/carnival.js';
 import { getMonorailHud } from '../track/monorail.js';
 import { getStormHud } from '../track/storm.js';
@@ -414,10 +415,11 @@ export function updateHUD(dt, getSortedRacersFn) {
     let barFrac = -1;
 
     if (c.id === 'metropolis') {
-      label = '☀ SOLAR BEAMS';
-      const bonus = Math.round((primary.trackBoostBonus || 0) * 10);
-      val = primary.solarChargeTimer > 0 ? 'CHARGING!' : (bonus > 0 ? `+${bonus} SPEED` : 'RIDE BEAMS');
-      hot = primary.solarChargeTimer > 0;
+      label = '🏙 ROOFTOPS';
+      const rh = getRooftopsHud(primary);
+      val = rh ? rh.val : 'NIGHT STREETS';
+      hot = Boolean(rh && rh.hot);
+      warn = Boolean(rh && rh.warn);
     } else if (c.id === 'fortress') {
       label = '❄ ICE HALF-PIPE';
       const hp = getHalfPipeProfile(primary.u, primary.lat, c);

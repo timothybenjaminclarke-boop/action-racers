@@ -435,6 +435,7 @@ export function applyFoundryToRacer(r, dt) {
     }
   } else {
     for (const J of F.jumps) {
+      if (J.def.side && (r.lat || 0) * J.def.side <= 0) continue; // lane-only hop (Rooftops)
       if (crossesTakeoff(J.def, prevU, r.u)) {
         r.foundryJumpIdx = J.idx;
         r.isDrifting = false;
@@ -558,6 +559,7 @@ export function getFoundryAiTarget(r) {
   }
   // Line up straight and central before a ramp
   for (const J of F.jumps) {
+    if (J.def.side) continue; // lane-only hops: just stay on your lane
     const ahead = wrap01(J.def.takeoffU - r.u);
     if (ahead < 0.02) return THREE.MathUtils.clamp(r.lat || 0, -5, 5);
   }

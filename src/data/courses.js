@@ -18,28 +18,42 @@ export const COURSES = [
     id: 'metropolis',
     issueNum: 1,
     cupIndex: 0,
-    coverTitle: 'METROPOLIS MIDNIGHT',
-    coverSub: 'SOLAR SEARCHLIGHTS',
-    bannerTitle: 'METROPOLIS MIDNIGHT GP',
+    coverTitle: 'METROPOLIS ROOFTOPS',
+    coverSub: 'STREET OR ROOF?',
+    bannerTitle: 'METROPOLIS ROOFTOPS GP',
     mapTitle: 'METROPOLIS',
     theme: 'metropolis',
-    mechanicLabel: '☀ SOLAR BEAMS',
-    mechanicHint: 'RIDE GOLD BEAMS FOR NITRO',
+    mechanicLabel: '🏙 ROOFTOPS',
+    mechanicHint: 'TAKE THE ROOF FOR SOLAR NITRO • BALANCE ON THE CABLE',
     width: 28,
     samples: 440,
     fogColor: 0x090d1e,
     fogDensity: 0.0013,
     abyssColor: 0x060918,
     allowCrestAirtime: false,
-    splits: [],
+    // Fork: left lane climbs a parking-garage ramp to the rooftops (+12 m); right lane is the street.
+    // Track fractions are checked in tests/rooftops.test.js.
+    splits: [
+      { start: 0.58, end: 0.80, maxGap: 5.0, extraOut: 12.5, leftElev: 12, rightElev: 0 }
+    ],
     openDropZones: [],
+    rooftops: {
+      splitIdx: 0,
+      side: -1,
+      elev: 12,
+      cable: { start: 0.662, end: 0.690 },
+      billboards: [0.704, 0.736]
+    },
+    // Alley hops between rooftops (left lane only)
+    crossoverJumps: [
+      { takeoffU: 0.634, landU: 0.651, height: 3.4, gapStart: 0.639, gapEnd: 0.646, side: -1 },
+      { takeoffU: 0.711, landU: 0.728, height: 3.4, gapStart: 0.716, gapEnd: 0.723, side: -1 }
+    ],
+    // Solar beams now only sweep the rooftops
     solarBeams: [
-      { u: 0.09, speed: 1.05, amp: 8.8, phase: 0.0 },
-      { u: 0.24, speed: 1.25, amp: 9.2, phase: 1.4 },
-      { u: 0.41, speed: 1.15, amp: 8.6, phase: 2.7 },
-      { u: 0.56, speed: 1.30, amp: 9.0, phase: 0.8 },
-      { u: 0.72, speed: 1.10, amp: 9.2, phase: 3.5 },
-      { u: 0.88, speed: 1.20, amp: 8.5, phase: 2.1 }
+      { u: 0.656, speed: 1.15, amp: 5.5, phase: 0.0, center: -15.75, elev: 12 },
+      { u: 0.697, speed: 1.30, amp: 5.5, phase: 1.6, center: -15.75, elev: 12 },
+      { u: 0.745, speed: 1.10, amp: 5.5, phase: 3.1, center: -15.75, elev: 12 }
     ],
     // Fixed hairpin (cp 10-12 widened so minR > 24m & zero rail folding or wall pass-through!)
     controlPoints: [
@@ -62,12 +76,12 @@ export const COURSES = [
       { u: 0.175, lat: -4.5 },
       { u: 0.310, lat: 4.2 },
       { u: 0.440, lat: 0 },
-      { u: 0.585, lat: -4.0 },
-      { u: 0.725, lat: 4.5 },
+      { u: 0.625, lat: -15.5 },
+      { u: 0.70, lat: 15.5 },
       { u: 0.860, lat: 0 },
       { u: 0.945, lat: -3.2 }
     ],
-    itemRows: [0.11, 0.28, 0.49, 0.68, 0.85]
+    itemRows: [0.11, 0.28, 0.49, 0.555, 0.85]
   },
   {
     id: 'fortress',

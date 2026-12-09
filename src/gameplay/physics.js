@@ -33,6 +33,7 @@ import { updateThermals, applyThermalToRacer } from '../track/thermals.js';
 import { updateMaelstrom, getMaelstromInfo, applyVortexPull, applyFunnelBands } from '../track/maelstrom.js';
 import { updateFoundry, applyFoundryToRacer, getFoundryAiTarget } from '../track/foundry.js';
 import { updateDreadnought, applyDreadnoughtToRacer, getDreadnoughtAiTarget } from '../track/dreadnought.js';
+import { updateRooftops, applyRooftopsToRacer } from '../track/rooftops.js';
 import { gradeEffects, climbBleed, funnelHold } from '../utils/maelstromMath.js';
 import { nextCombo, beatBonus } from '../utils/beatMath.js';
 import { updateMonorail, applyMonorailToRacer, isNearMonorail } from '../track/monorail.js';
@@ -852,7 +853,7 @@ export function syncRacerStatusVisuals(r, dt) {
     r.visual.dizzyRing.visible = showDizzy;
     if (showDizzy) r.visual.dizzyRing.rotation.y += dt * 7.5;
   }
-  if (r.visual.gliderWings) r.visual.gliderWings.visible = (r.glideTimer || 0) > 0 || ((r.airLift || 0) > 0.5 && !(r.foundryJumpIdx >= 0));
+  if (r.visual.gliderWings) r.visual.gliderWings.visible = (r.glideTimer || 0) > 0 || ((r.airLift || 0) > 0.5 && !(r.foundryJumpIdx >= 0) && !((r.cableFallT || 0) > 0));
 }
 
 // Driving on an Elevated Upper Shorter Golden Sky-Bridge (supports Player 1, Player 2 & AI!)
@@ -1410,7 +1411,7 @@ export function updateRacerTransform(r, dt) {
     ? (r.stats.hoverHeight + Math.sin(state.totalTime * 5.2 + (isLocalHumanRacer(r) ? 0 : 1.7)) * 0.14)
     : 0;
   const pos = fUndir.pos.clone()
-    .addScaledVector(fUndir.right, r.lat)
+    .addScaledVector(fUndir.right, r.lat + (r.visLat || 0))
     .addScaledVector(fUndir.up, 0.08 + r.deckElev + hoverH + (r.hopHeight || 0) + (r.airLift || 0) + (r.hitLift || 0));
   r.worldPos.copy(pos);
 
@@ -1421,14 +1422,14 @@ export function updateRacerTransform(r, dt) {
   // Add smooth per-racer riftFlipOrbitAngle (0 -> PI) ONLY on the car currently spinning through the Rift!
   const visualYaw = -(r.relYaw || 0) - (r.driftSlip || 0) + (r.spinAngle || 0) + stunJolt + (r.riftFlipTimer > 0 ? r.riftFlipOrbitAngle : 0);
   const yawQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), visualYaw);
-  const rollAmt = (r.steerAngle * 0.08) + ((r.driftSlip || 0) * 0.25);
+  const rollAmt = (r.steerAngle * 0.08) + ((r.driftSlip || 0) * 0.25) + (r.onCable ? (r.cableRoll || 0) : 0);
   const rollQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), rollAmt);
 
   r.visual.root.position.copy(pos);
   r.visual.root.quaternion.copy(trackQuat).multiply(pipeQuat).multiply(yawQuat).multiply(rollQuat);
   // Updraft Canyon: pitch the nose along the flight arc (up on the climb, down on the descent)
   if (r.airPitch) r.visual.root.quaternion.multiply(_airPitchQuat.setFromAxisAngle(_xAxis, -r.airPitch));
-  if (r.visual.gliderWings) r.visual.gliderWings.visible = (r.glideTimer || 0) > 0 || ((r.airLift || 0) > 0.5 && !(r.foundryJumpIdx >= 0));
+  if (r.visual.gliderWings) r.visual.gliderWings.visible = (r.glideTimer || 0) > 0 || ((r.airLift || 0) > 0.5 && !(r.foundryJumpIdx >= 0) && !((r.cableFallT || 0) > 0));
 
   if (r.phantomTimer > 0) {
     r.visual.root.visible = true;
@@ -2116,6 +2117,7 @@ export function updateCourseFeatures(dt, time) {
   updateMaelstrom(dt);
   updateFoundry(dt);
   updateDreadnought(dt);
+  updateRooftops(dt);
 
   // 0b. Monorail Junction train (horn + caption on departure for players near the straight)
   if (updateMonorail(dt, time) && state.racers.some((r) => isNearMonorail(r))) {
@@ -2214,10 +2216,10 @@ export function updateCourseFeatures(dt, time) {
 
   // 1F. Animate Metropolis Sweeping Solar Searchlights
   for (const sb of state.courseFeatures.solarBeams) {
-    sb.lat = Math.sin(time * sb.speed + sb.phase) * sb.amp;
+    sb.lat = (sb.center || 0) + Math.sin(time * sb.speed + sb.phase) * sb.amp;
     sb.group.position.copy(sb.frame.pos)
       .addScaledVector(sb.frame.right, sb.lat)
-      .addScaledVector(sb.frame.up, 0.2);
+      .addScaledVector(sb.frame.up, 0.2 + (sb.elev || 0));
   }
 
   // 1G. Animate Gotham Bat-Grapple Dynamic Tether Beam (supports both P1 & P2!)
@@ -2327,6 +2329,9 @@ export function updateCourseFeatures(dt, time) {
 
     // Dreadnought Run: blast doors, mag-rails, closing trench walls
     if (simulatedHere) applyDreadnoughtToRacer(r);
+
+    // Metropolis Rooftops: grind cable, billboards, dropping to the street
+    if (simulatedHere) applyRooftopsToRacer(r, dt);
 
     // Storm Coast: slick storm puddles / dawn boost puddles (per car's own lap)
     if (simulatedHere) applyStormToRacer(r, (rr) => {

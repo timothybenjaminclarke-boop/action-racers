@@ -48,11 +48,20 @@ export function isInDrawbridgeGap(course, u) {
   return w >= db.gapU - db.gapHalfU && w <= db.gapU + db.gapHalfU;
 }
 
-// Crossfire Foundry: the road is missing where a jump flies over the lower strand
-export function isInRoadGap(course, u) {
+// Road missing: crossover-jump gaps (Foundry, Dreadnought) and lane-only gaps (Rooftops alleys
+// and the grind cable). side 0 = the whole road; -1 / +1 = that fork lane only.
+export function isInRoadGap(course, u, side = 0) {
   const js = course && course.crossoverJumps;
-  if (!js) return false;
-  for (const j of js) if (inJumpGap(j, u)) return true;
+  if (js) {
+    for (const j of js) {
+      if ((j.side || 0) === side && inJumpGap(j, u)) return true;
+    }
+  }
+  const rt = course && course.rooftops;
+  if (rt && side === rt.side) {
+    const w = ((u % 1) + 1) % 1;
+    if (w >= rt.cable.start && w <= rt.cable.end) return true;
+  }
   return false;
 }
 
@@ -555,8 +564,12 @@ export function buildTrackGeometry(course) {
       const r1 = info1.isSplit ? info1.rightDeck : { min: 0, max: halfW, elev: 0 };
       // Leave the canal gap open on the drawbridge fork; the bridge leaves fill it
       const inGap = isInDrawbridgeGap(course, i / state.TRACK_SAMPLES) && isInDrawbridgeGap(course, (i + 1) / state.TRACK_SAMPLES);
-      if (!inGap) pushDeckSegment(i, i + 1, l0, l1);
-      pushDeckSegment(i, i + 1, r0, r1);
+      const uA = i / state.TRACK_SAMPLES;
+      const uB = ((i + 1) % state.TRACK_SAMPLES) / state.TRACK_SAMPLES;
+      const laneGapL = isInRoadGap(course, uA, -1) && isInRoadGap(course, uB, -1);
+      const laneGapR = isInRoadGap(course, uA, 1) && isInRoadGap(course, uB, 1);
+      if (!inGap && !laneGapL) pushDeckSegment(i, i + 1, l0, l1);
+      if (!laneGapR) pushDeckSegment(i, i + 1, r0, r1);
     } else if (!(isInRoadGap(course, i / state.TRACK_SAMPLES) && isInRoadGap(course, ((i + 1) % state.TRACK_SAMPLES) / state.TRACK_SAMPLES))) {
       pushDeckSegment(i, i + 1, info0.leftDeck, info1.leftDeck);
     }
@@ -626,7 +639,8 @@ export function buildTrackGeometry(course) {
       const info = getRoadDeckInfo(uHere, course);
       const hasRail = (side === -1 ? info.leftDeck.hasLeftRail : (info.rightDeck ? info.rightDeck.hasRightRail : info.leftDeck.hasRightRail))
         && !(side === -1 && info.isSplit && isInDrawbridgeGap(course, uHere))
-        && !isInRoadGap(course, uHere);
+        && !isInRoadGap(course, uHere)
+        && !(info.isSplit && isInRoadGap(course, uHere, side));
       if (hasRail) {
         const f = state.trackFrames[i];
         const latEdge = side === -1 ? info.leftDeck.min - 0.45 : (info.rightDeck ? info.rightDeck.max : info.leftDeck.max) + 0.45;
