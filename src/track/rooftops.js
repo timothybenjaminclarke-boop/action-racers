@@ -205,6 +205,7 @@ export function buildRooftops(course) {
     const panelMat = new THREE.MeshBasicMaterial({ map: makeAdTexture(k), side: THREE.DoubleSide });
     const panel = new THREE.Mesh(new THREE.PlaneGeometry(w - 1, 6.5), panelMat);
     panel.position.y = 5.2;
+    panel.rotation.y = Math.PI; // front face toward oncoming drivers (text reads correctly)
     const legL = new THREE.Mesh(new THREE.BoxGeometry(0.6, 9, 0.6), frame);
     legL.position.set(-(w / 2 - 0.3), 4.5, -0.3);
     const legR = legL.clone();

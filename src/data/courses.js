@@ -427,9 +427,9 @@ export const COURSES = [
     abyssColor: 0x05060b,
     grappleAnchors: [
       { start: 0.31, end: 0.42, side: 1 },
-      { start: 0.46, end: 0.56, side: -1 },
+      { start: 0.46, end: 0.56, side: 1 },
       { start: 0.74, end: 0.85, side: 1 },
-      { start: 0.87, end: 0.95, side: -1 }
+      { start: 0.87, end: 0.95, side: 1 }
     ],
     splits: [
       { start: 0.60, end: 0.72, maxGap: 5.2, extraOut: 11.5, leftElev: 3.0, rightElev: -2.5 }

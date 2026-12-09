@@ -84,11 +84,17 @@ describe('Grind cable balance', () => {
     }
   });
 
+  it('steering away from the lean (what the HUD says) recovers it', () => {
+    let lean = 0.6;
+    for (let k = 0; k < 30; k++) lean = stepLean(lean, -1, 0, 1 / 60); // positive lean, steer LEFT
+    expect(lean).toBeLessThan(0.6);
+  });
+
   it('steering the wrong way throws you off fast', () => {
     let lean = 0.1;
     let t = 0;
     while (!fallsOff(lean) && t < 10) {
-      lean = stepLean(lean, -Math.sign(lean), 0, 1 / 60);
+      lean = stepLean(lean, Math.sign(lean), 0, 1 / 60); // steering INTO the lean
       t += 1 / 60;
     }
     expect(t).toBeLessThan(1.5);

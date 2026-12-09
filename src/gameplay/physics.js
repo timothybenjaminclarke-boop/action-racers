@@ -1531,9 +1531,14 @@ export function checkBoostPads(r) {
       // Midnight Carnival: on-beat pad hits boost harder and chain into combos
       const beat = state.currentCourse && state.currentCourse.beat;
       if (beat) {
-        r.beatCombo = nextCombo(r.beatCombo || 0, r.lastBeatHit ?? -99, state.raceElapsed, beat);
+        // Contact registers a little before the pad centre; judge the beat at the centre crossing
+        let toCentre = (pad.u - r.u) * (r.dir || 1);
+        if (toCentre < -0.5) toCentre += 1;
+        if (toCentre > 0.5) toCentre -= 1;
+        const hitTime = state.raceElapsed + Math.max(0, toCentre * state.TRACK_LENGTH) / Math.max(10, Math.abs(r.speed));
+        r.beatCombo = nextCombo(r.beatCombo || 0, r.lastBeatHit ?? -99, hitTime, beat);
         if (r.beatCombo > 0) {
-          r.lastBeatHit = state.raceElapsed;
+          r.lastBeatHit = hitTime;
           const bonus = beatBonus(r.beatCombo);
           r.padBoostTimer += bonus.boostSec;
           r.nitro = Math.min(100, r.nitro + bonus.nitro);
@@ -2535,7 +2540,9 @@ export function updateCourseFeatures(dt, time) {
       for (const kf of state.courseFeatures.kryptoniteFissures) {
         let du = Math.abs(r.u - kf.u);
         if (du > 0.5) du = 1 - du;
-        if (du < 0.0055 && Math.abs(r.lat - kf.lat) < kf.radius) {
+        // Same footprint as the pool you can see (a circle of kf.radius), plus a little car width
+        const alongM = du * (state.TRACK_LENGTH || 2500);
+        if (Math.hypot(alongM, r.lat - kf.lat) < (kf.radius || 4.2) + 1.0) {
           r.nitro = Math.max(0, r.nitro - 16 * dt);
           r.speed = Math.max(24, r.speed * (1 - 0.85 * dt));
           if (isLocalHumanRacer(r) && r.featureCooldown <= 0) {
