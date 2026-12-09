@@ -337,9 +337,10 @@ function loadCourse(courseOrIndex) {
   const themeTex = getThemeTextures(course.theme || 'metropolis');
   skyMat.map = themeTex.sky;
   skyMat.needsUpdate = true;
-  scene.background = new THREE.Color(course.fogColor);
-  scene.fog = new THREE.FogExp2(course.fogColor, course.fogDensity);
-  abyssMat.color.setHex(course.abyssColor);
+  // Safe defaults so a course missing these never renders a white sky or a pure-black ground
+  scene.background = new THREE.Color(course.fogColor ?? 0x0a0d24);
+  scene.fog = new THREE.FogExp2(course.fogColor ?? 0x0a0d24, course.fogDensity ?? 0.0005);
+  abyssMat.color.setHex(course.abyssColor ?? 0x101633);
   state.trackDir = 1;
   updateDirectionHUD(1);
 

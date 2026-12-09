@@ -520,7 +520,7 @@ export function updateHUD(dt, getSortedRacersFn) {
     } else if (c.id === 'blackhole') {
       label = '🕳 SINGULARITY';
       const dilated = physNow.zoneTag === 'TIME DILATION';
-      val = dilated ? 'TIME DILATION' : 'SLINGSHOT';
+      val = dilated ? 'TIME DILATION' : 'GRAVITY WELL';
       warn = dilated;
     } else if (c.id === 'asteroids') {
       label = '☄ APEX DRIFT';

@@ -733,7 +733,7 @@ export const COURSES = [
       { u: 0.83, lat: 0 },
       { u: 0.94, lat: 0 }
     ],
-    itemRows: [0.11, 0.30, 0.56, 0.72, 0.90]
+    itemRows: [0.11, 0.30, 0.585, 0.72, 0.90]
   },
   {
     // STORM COAST (replaced Oa Lantern Citadel; original archived in archive/retired-tracks.js)
@@ -989,9 +989,9 @@ export const COURSES = [
     // Planet-hugging Slalom Drift Bonus Zones (drifting past these apexes awards Nitro + Speed Kick!)
     driftZones: [
       { start: 0.12, end: 0.24, side: 1,  label: 'COBALT GIANT SLALOM' },
-      { start: 0.28, end: 0.39, side: -1, label: 'CRIMSON MARS SLALOM' },
-      { start: 0.58, end: 0.69, side: 1,  label: 'KRYPTON MOON SLALOM' },
-      { start: 0.74, end: 0.86, side: -1, label: 'HELIOS RING SLALOM' }
+      { start: 0.28, end: 0.39, side: 1,  label: 'CRIMSON MARS SLALOM' },
+      { start: 0.58, end: 0.69, side: -1, label: 'KRYPTON MOON SLALOM' },
+      { start: 0.74, end: 0.86, side: 1,  label: 'HELIOS RING SLALOM' }
     ],
     controlPoints: [
       new THREE.Vector3(0,    30,  160),  // 0: Asteroid Launch Straight
@@ -1021,7 +1021,7 @@ export const COURSES = [
       { u: 0.79,  lat: -5.0 },
       { u: 0.94,  lat: 0 }
     ],
-    itemRows: [0.09, 0.25, 0.41, 0.50, 0.71, 0.89]
+    itemRows: [0.095, 0.235, 0.435, 0.50, 0.695, 0.875]
   },
   {
     id: 'wormhole',
@@ -1035,6 +1035,10 @@ export const COURSES = [
     mechanicHint: 'PICK A FORK • RIDE THE HELIX',
     width: 28,
     samples: 660,
+    // These were missing, so the ground under the forks rendered pure black (the "black puddle")
+    fogColor: 0x12062a,
+    fogDensity: 0.0005,
+    abyssColor: 0x2a094f,
     // 4 Seamless Connected Track Branches (acting directly as regular track forks — zero mode switches!)
     splits: [
       { start: 0.27, end: 0.38, maxGap: 5.0, extraOut: 11.4, leftElev: 0.0, rightElev: 1.8 },
