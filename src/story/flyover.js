@@ -4,7 +4,8 @@
 // courses can name their own signature shots with `course.flyoverShots`.
 import * as THREE from 'three';
 import { state } from '../state/gameState.js';
-import { camera, cameraP2 } from '../rendering/scene.js';
+import { camera, cameraP2, renderer, scene } from '../rendering/scene.js';
+import { sampleTrack } from '../track/trackEngine.js';
 import { flyoverShotPlan, easeInOut } from '../utils/flyoverMath.js';
 
 const _pos = new THREE.Vector3();
@@ -15,11 +16,14 @@ const WORLD_UP = new THREE.Vector3(0, 1, 0);
 
 let fly = null;
 
+// Interpolated (not nearest-sample) frames: the camera glides instead of stepping 4 m at a time
 function frameAt(u) {
-  const n = state.TRACK_SAMPLES;
-  const i = ((Math.floor((((u % 1) + 1) % 1) * n) % n) + n) % n;
-  return state.trackFrames[i];
+  return sampleTrack((((u % 1) + 1) % 1));
 }
+
+const _smPos = new THREE.Vector3();
+const _smLook = new THREE.Vector3();
+const _smUp = new THREE.Vector3(0, 1, 0);
 
 /** Where the camera is and what it looks at for one shot at progress t (0..1). */
 function shotPose(shot, t, outPos, outLook) {
@@ -87,8 +91,10 @@ function fillCard(course, gpLine) {
 /** Start a flyover for the loaded course. onDone runs once, after the last shot or a skip. */
 export function startFlyover(course, { gpLine = '', onDone } = {}) {
   const shots = flyoverShotPlan(course, state);
-  fly = { course, shots, shotIdx: 0, t: 0, onDone, done: false, skipArmed: false, lastPad: true };
+  fly = { course, shots, shotIdx: 0, t: 0, onDone, done: false, skipArmed: false, lastPad: true, fresh: true };
   fillCard(course, gpLine);
+  // Compile every material for the new course now, so the first shot doesn't hitch
+  try { renderer.compile(scene, camera); } catch { /* compile is only a warm-up */ }
   document.body.classList.add('flyover-active');
   // Ignore the key / click that started the race; skipping arms a moment later
   setTimeout(() => { if (fly) fly.skipArmed = true; }, 350);
@@ -144,17 +150,32 @@ export function updateFlyover(dt, splitScreen = false) {
   if (padDown && !fly.lastPad && fly.skipArmed) { finish(); return; }
   fly.lastPad = padDown;
 
+  // A long frame (tab switch, first-frame shader work) must not make the shot lurch forward
+  const step = Math.min(dt, 1 / 30);
   const shot = fly.shots[fly.shotIdx];
-  fly.t += dt / shot.dur;
+  fly.t += step / shot.dur;
   if (fly.t >= 1) {
     fly.shotIdx++;
     fly.t = 0;
+    fly.fresh = true;
     if (fly.shotIdx >= fly.shots.length) { finish(); return; }
     const el = cardEl();
     if (el) { el.classList.remove('cut'); void el.offsetWidth; el.classList.add('cut'); }
   }
   const cur = fly.shots[fly.shotIdx];
   const up = shotPose(cur, Math.min(1, fly.t), _pos, _look);
-  setCamera(camera, _pos, _look, up);
-  if (splitScreen) setCamera(cameraP2, _pos, _look, up);
+  // Within a shot, ease the camera toward its pose (removes any residual jitter); cut cleanly between shots
+  if (fly.fresh) {
+    _smPos.copy(_pos);
+    _smLook.copy(_look);
+    _smUp.copy(up);
+    fly.fresh = false;
+  } else {
+    const k = 1 - Math.exp(-step * 14);
+    _smPos.lerp(_pos, k);
+    _smLook.lerp(_look, k);
+    _smUp.lerp(up, 1 - Math.exp(-step * 6)).normalize();
+  }
+  setCamera(camera, _smPos, _smLook, _smUp);
+  if (splitScreen) setCamera(cameraP2, _smPos, _smLook, _smUp);
 }

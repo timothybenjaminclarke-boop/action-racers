@@ -66,3 +66,51 @@ export function didCrossFinishLine(prevU, currU, dir, ds, finishU = 0) {
   }
   return prevU > finishU && currU <= finishU && (prevU - currU) < 0.2;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Car-to-car contact (weighted by driving class)
+
+/** Contact mass per driving class: bruisers shove, drifters / speedsters get knocked about. */
+export const CLASS_MASS = { heavy: 1.9, super: 1.15, allround: 1.0, speed: 0.75, drift: 0.7 };
+
+/** Effective contact mass: the class sets the band, the car's own weight nudges it within. */
+export function carMass(driveClass, weight = 1) {
+  const base = CLASS_MASS[driveClass] ?? 1.0;
+  const w = Number.isFinite(weight) ? weight : 1;
+  return base * (0.8 + 0.2 * Math.min(2.6, Math.max(0.5, w)));
+}
+
+/** Share of a separation each car takes (lighter car moves more). Returns [shareA, shareB]. */
+export function separationShares(massA, massB) {
+  const ia = 1 / massA;
+  const ib = 1 / massB;
+  return [ia / (ia + ib), ib / (ia + ib)];
+}
+
+/**
+ * Sideways impulse for a fender bump. closing = how fast the cars approach each other sideways
+ * (m/s, >= 0). Returns the lateral velocity change for each car (pushing them apart).
+ */
+export function sideImpulse(massA, massB, closing, restitution = 0.35, minKick = 1.6) {
+  const [sa, sb] = separationShares(massA, massB);
+  const J = (1 + restitution) * Math.max(0, closing) + minKick * 2;
+  return [J * sa, J * sb];
+}
+
+/**
+ * Nose-to-tail: the faster rear car hands speed to the front car in proportion to mass.
+ * Returns [newFrontSpeed, newRearSpeed].
+ */
+export function rearEndTransfer(frontSpeed, rearSpeed, frontMass, rearMass, efficiency = 0.6) {
+  if (rearSpeed <= frontSpeed) return [frontSpeed, rearSpeed];
+  const dv = rearSpeed - frontSpeed;
+  const total = frontMass + rearMass;
+  return [frontSpeed + dv * efficiency * (rearMass / total), rearSpeed - dv * efficiency * (frontMass / total)];
+}
+
+/** How the bump should feel: 'rub' (quiet), 'bump' (small), 'smash' (big). */
+export function contactTier(strength) {
+  if (strength < 5) return 'rub';
+  if (strength < 13) return 'bump';
+  return 'smash';
+}

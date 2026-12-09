@@ -53,6 +53,11 @@ import {
   applyDtFriction,
   isInsideVoidPit,
   didCrossFinishLine,
+  carMass,
+  separationShares,
+  sideImpulse,
+  rearEndTransfer,
+  contactTier,
 } from '../utils/physicsMath.js';
 import {
   setCaption,
@@ -1411,9 +1416,16 @@ export function updateRacerTransform(r, dt) {
     ? (r.stats.hoverHeight + Math.sin(state.totalTime * 5.2 + (isLocalHumanRacer(r) ? 0 : 1.7)) * 0.14)
     : 0;
   const pos = fUndir.pos.clone()
-    .addScaledVector(fUndir.right, r.lat + (r.visLat || 0))
+    .addScaledVector(fUndir.right, r.lat + (r.visLat || 0) + (r.bumpVisLat || 0))
+    .addScaledVector(fUndir.tan, r.bumpVisAlong || 0)
     .addScaledVector(fUndir.up, 0.08 + r.deckElev + hoverH + (r.hopHeight || 0) + (r.airLift || 0) + (r.hitLift || 0));
   r.worldPos.copy(pos);
+  // Bump offsets spring back to zero (~0.12 s), so contact looks like a shove, not a teleport
+  if (r.bumpVisLat || r.bumpVisAlong) {
+    const k = Math.exp(-dt * 16);
+    r.bumpVisLat = Math.abs((r.bumpVisLat || 0) * k) < 0.002 ? 0 : (r.bumpVisLat || 0) * k;
+    r.bumpVisAlong = Math.abs((r.bumpVisAlong || 0) * k) < 0.002 ? 0 : (r.bumpVisAlong || 0) * k;
+  }
 
   const trackQuat = makeTrackQuaternion(fDir);
   const pipeBankRoll = -(pipe.bankAngle || 0) * dir;
@@ -3183,11 +3195,17 @@ export function resolveCarCollisions(isCutscene = false) {
           // Heavy brawlers (Gotham Wedge, Omega War-Rig, Titan Vanguard) physically push lighter cars harder!
           const aLocked = a.riftFlipTimer > 0 || (isCutscene && state.menuStep === 'car' && isAnyHumanRacer(a));
           const bLocked = b.riftFlipTimer > 0 || (isCutscene && state.menuStep === 'car' && isAnyHumanRacer(b));
-          const massA = a.stats?.weight || 1.0;
-          const massB = b.stats?.weight || 1.0;
-          const totalMass = massA + massB;
-          const wA = aLocked ? 0.0 : (bLocked ? 1.0 : (massB / totalMass) * 1.04);
-          const wB = bLocked ? 0.0 : (aLocked ? 1.0 : (massA / totalMass) * 1.04);
+          // Contact mass by driving class: bruisers shove, drifters / speedsters get knocked about
+          const massA = carMass(a.driveClass, a.stats?.weight);
+          const massB = carMass(b.driveClass, b.stats?.weight);
+          const [shareA, shareB] = separationShares(massA, massB);
+          const wA = aLocked ? 0.0 : (bLocked ? 1.0 : shareA);
+          const wB = bLocked ? 0.0 : (aLocked ? 1.0 : shareB);
+          const latBeforeA = a.lat;
+          const latBeforeB = b.lat;
+          const uBeforeA = a.u;
+          const uBeforeB = b.u;
+          let contactStrength = 0;
 
           const latSign = Math.abs(dLat) > 0.01 ? (dLat >= 0 ? 1 : -1) : (a.lat >= b.lat ? 1 : -1);
           const alongSign = sweptTunnel ? preAlongSign : (dAlong >= 0 ? 1 : -1);
@@ -3219,10 +3237,28 @@ export function resolveCarCollisions(isCutscene = false) {
               if (Math.abs(errA) > 0.001 && !bLocked) { b.lat += errA; clampLatToRoad(b); }
               if (Math.abs(errB) > 0.001 && !aLocked) { a.lat += errB; clampLatToRoad(a); }
             }
-            a.latVel += latSign * 11 * wA;
-            b.latVel -= latSign * 11 * wB;
-            if (!isAnyHumanRacer(a)) a.aiTargetLat = a.lat + latSign * 2.4;
-            if (!isAnyHumanRacer(b)) b.aiTargetLat = b.lat - latSign * 2.4;
+            // Impulse from how hard they closed sideways (a sits on the +latSign side of b)
+            const closing = Math.max(0, -((a.latVel || 0) - (b.latVel || 0)) * latSign);
+            contactStrength = Math.max(contactStrength, closing);
+            if (pass === 0) {
+              const [kA, kB] = sideImpulse(aLocked ? 1e6 : massA, bLocked ? 1e6 : massB, closing);
+              // Humans steer by heading, so the shove becomes a small yaw nudge away from the hit;
+              // AI cars take it as lateral velocity and re-aim a little wide
+              const nudge = (r, k, sgn) => {
+                if (isAnyHumanRacer(r)) {
+                  r.relYaw = THREE.MathUtils.clamp((r.relYaw || 0) + sgn * (r.dir || 1) * (k / Math.max(20, Math.abs(r.speed) || 20)), -0.6, 0.6);
+                } else {
+                  r.latVel = (r.latVel || 0) + sgn * k;
+                  r.aiTargetLat = r.lat + sgn * Math.min(3, 0.9 + k * 0.25);
+                }
+              };
+              nudge(a, kA, latSign);
+              nudge(b, kB, -latSign);
+              // A hard side hit scrubs a little speed, mostly from the lighter car
+              const scrub = Math.min(0.06, closing * 0.004);
+              a.speed *= 1 - scrub * wA;
+              b.speed *= 1 - scrub * wB;
+            }
           } else {
             // NOSE-TO-TAIL / HEAD-ON BUMPER COLLISION (with portal-segment clamp spillover!)
             const pushDist = penAlong + 0.12;
@@ -3250,11 +3286,14 @@ export function resolveCarCollisions(isCutscene = false) {
               const aIsFront = (alongSign * dir) >= 0;
               const front = aIsFront ? a : b;
               const rear = aIsFront ? b : a;
-              if (rear.speed > front.speed) {
-                const transfer = (rear.speed - front.speed) * 0.72;
+              if (rear.speed > front.speed && pass === 0) {
+                contactStrength = Math.max(contactStrength, rear.speed - front.speed);
                 const frontMax = Math.min(126, 86 * (front.stats?.topSpeedMult || 1) * (1 + (((front.stats?.boostMult) || 1) - 1) * 0.45));
-                front.speed = Math.min(frontMax, front.speed + transfer * 0.75);
-                rear.speed = Math.max(12, rear.speed - transfer * 0.85);
+                const mFront = front === a ? massA : massB;
+                const mRear = rear === a ? massA : massB;
+                const [fs, rs] = rearEndTransfer(front.speed, rear.speed, mFront, mRear);
+                front.speed = Math.min(frontMax, fs);
+                rear.speed = Math.max(12, rs);
               }
             } else {
               // Head-on clash (e.g., Reverse Lap crossover): bounce cleanly apart sideways!
@@ -3265,8 +3304,9 @@ export function resolveCarCollisions(isCutscene = false) {
                 clampLatToRoad(a);
                 clampLatToRoad(b);
               }
-              a.speed *= 0.78;
-              b.speed *= 0.78;
+              contactStrength = Math.max(contactStrength, Math.abs(a.speed) + Math.abs(b.speed));
+              a.speed *= 1 - 0.3 * wA;
+              b.speed *= 1 - 0.3 * wB;
             }
             if (!a.onShortcut && a.activeJumpDeckIdx < 0) {
               a.lat += latSign * 0.45 * wA;
@@ -3276,11 +3316,14 @@ export function resolveCarCollisions(isCutscene = false) {
             }
           }
 
-          // Keep speeds coupled slightly on rub
-          if (pass === 0) {
-            const avgSpeed = (a.speed + b.speed) * 0.5;
-            a.speed = THREE.MathUtils.lerp(a.speed, avgSpeed, 0.22);
-            b.speed = THREE.MathUtils.lerp(b.speed, avgSpeed, 0.22);
+          // The physics snaps cars apart; the car bodies glide apart instead (offset that springs back)
+          if (!a.onShortcut && a.activeJumpDeckIdx < 0) {
+            const L = state.TRACK_LENGTH || 2400;
+            const wrapD = (x) => (x > 0.5 ? x - 1 : (x < -0.5 ? x + 1 : x));
+            a.bumpVisLat = THREE.MathUtils.clamp((a.bumpVisLat || 0) - (a.lat - latBeforeA), -2.5, 2.5);
+            b.bumpVisLat = THREE.MathUtils.clamp((b.bumpVisLat || 0) - (b.lat - latBeforeB), -2.5, 2.5);
+            a.bumpVisAlong = THREE.MathUtils.clamp((a.bumpVisAlong || 0) - wrapD(a.u - uBeforeA) * L, -2.5, 2.5);
+            b.bumpVisAlong = THREE.MathUtils.clamp((b.bumpVisAlong || 0) - wrapD(b.u - uBeforeB) * L, -2.5, 2.5);
           }
 
           // Immediately sync visual meshes so cars are visibly solid on this exact frame!
@@ -3305,8 +3348,10 @@ export function resolveCarCollisions(isCutscene = false) {
 
           // Comic FX, sparks & shield knockouts (on first pass only!)
           if (pass === 0 && a.bumpCooldown <= 0 && b.bumpCooldown <= 0) {
-            a.bumpCooldown = 0.65;
-            b.bumpCooldown = 0.65;
+            // Effects scale with how hard the hit was: a rub is quiet, only a real smash shouts
+            const tier = contactTier(contactStrength);
+            a.bumpCooldown = tier === 'rub' ? 0.3 : 0.65;
+            b.bumpCooldown = a.bumpCooldown;
             const mid = a.worldPos.clone().lerp(b.worldPos, 0.5);
 
             if (!isCutscene && (isAnyHumanRacer(a) || isAnyHumanRacer(b))) {
@@ -3316,16 +3361,29 @@ export function resolveCarCollisions(isCutscene = false) {
                 spinOutRacer(a, 'BOOM!!');
               }
               if (isLocalHumanRacer(a) || isLocalHumanRacer(b)) {
-                addCameraShake(isLocalHumanRacer(a) ? a : b, 0.82);
-                sound.playImpact(0.95);
-                const words = ['KRAK-OOM!', 'POW!', 'BAM!', 'WHAM!'];
-                spawnComicBubble(words[Math.floor(Math.random() * words.length)], mid, 'impact', 1.25);
-                setCaption('CRASH!', 'HEAVY HIT!', 2.0);
+                const me = isLocalHumanRacer(a) ? a : b;
+                const them = me === a ? b : a;
+                const heavierThem = carMass(them.driveClass, them.stats?.weight) > carMass(me.driveClass, me.stats?.weight) * 1.3;
+                if (tier === 'rub') {
+                  addCameraShake(me, 0.08);
+                  sound.playImpact(0.18);
+                } else if (tier === 'bump') {
+                  addCameraShake(me, heavierThem ? 0.35 : 0.22);
+                  sound.playImpact(0.5);
+                  spawnComicBubble(heavierThem ? 'OOF!' : 'BUMP!', mid, 'impact', 0.8);
+                } else {
+                  addCameraShake(me, heavierThem ? 0.8 : 0.6);
+                  sound.playImpact(0.95);
+                  const words = ['KRAK-OOM!', 'POW!', 'BAM!', 'WHAM!'];
+                  spawnComicBubble(words[Math.floor(Math.random() * words.length)], mid, 'impact', 1.2);
+                  setCaption('CRASH!', heavierThem ? 'BRUISER HIT!' : 'HEAVY HIT!', 1.6);
+                }
               }
             }
 
             // Visual spark burst aligned to local f.up (so sparks erupt cleanly off upside-down roads too!)
-            for (let s = 0; s < (isCutscene ? 4 : 8); s++) {
+            const sparkCount = isCutscene ? 3 : (tier === 'rub' ? 2 : (tier === 'bump' ? 5 : 9));
+            for (let s = 0; s < sparkCount; s++) {
               const sparkVel = new THREE.Vector3(
                 (Math.random() - 0.5) * 20,
                 (Math.random() - 0.5) * 8,
