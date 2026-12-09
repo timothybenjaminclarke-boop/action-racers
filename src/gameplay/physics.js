@@ -30,6 +30,8 @@ import { spawnComicBubble, spawnKirbyParticle } from '../fx/fxSystem.js';
 import { laySkidMarks, SKID_MARK_SPACING } from '../fx/skidMarks.js';
 import { advanceImpactFeel, approach01, easeOutBack, exhaustFlame } from '../utils/impactFeel.js';
 import { updateThermals, applyThermalToRacer } from '../track/thermals.js';
+import { updateMaelstrom, getMaelstromInfo, applyVortexPull, applyFunnelBands } from '../track/maelstrom.js';
+import { gradeEffects, climbBleed, funnelHold } from '../utils/maelstromMath.js';
 import { nextCombo, beatBonus } from '../utils/beatMath.js';
 import { updateMonorail, applyMonorailToRacer, isNearMonorail } from '../track/monorail.js';
 import { applyStormToRacer } from '../track/storm.js';
@@ -1685,8 +1687,17 @@ export function updateHumanRacerPhysics(r, ctrl, dt) {
         : (r.frozenTimer > 0 ? 0.28 : (r.magnetSlowTimer > 0 ? 0.48 : 1.0))));
   const effBoost = 1 + ((st.boostMult || 1) - 1) * 0.45;
   const grappleNoSlow = r.grappleActive ? 58 : 52;
-  const topSpeed = (superActive ? (88 * effBoost) : (boosting ? (80 * effBoost) : (r.isDrifting ? grappleNoSlow : 56)))
+  let topSpeed = (superActive ? (88 * effBoost) : (boosting ? (80 * effBoost) : (r.isDrifting ? grappleNoSlow : 56)))
     * st.topSpeedMult * phys.baseSpeedMult * slowFactor + (r.trackBoostBonus || 0);
+  // Maelstrom: real grade physics (gravity along the road; climbs shrink the cap, descents raise it)
+  const maelInfo = getMaelstromInfo(r);
+  const maelGrade = maelInfo ? maelInfo.grade : 0;
+  if (maelInfo) {
+    const ge = gradeEffects(maelInfo.def, maelGrade);
+    topSpeed = topSpeed * ge.topSpeedMult + ge.topSpeedAdd;
+    if (r.superOverdriveTimer <= 0) r.speed += ge.accel * dt;
+  }
+  const speedBeforeThrottle = r.speed;
   const accelRate = (superActive ? (78 * effBoost) : (boosting ? (68 * effBoost) : 32)) * st.accelMult * slowFactor;
   r.trackBoostBonus = Math.max(0, (r.trackBoostBonus || 0) - 24 * dt);
 
@@ -1698,7 +1709,12 @@ export function updateHumanRacerPhysics(r, ctrl, dt) {
     r.speed -= r.speed * 0.78 * dt;
   }
   if (r.speed > topSpeed) {
-    r.speed = THREE.MathUtils.lerp(r.speed, topSpeed, Math.min(1, dt * 4.5));
+    // On the Maelstrom climb, carried speed bleeds off physically instead of snapping to the cap
+    if (maelInfo && maelGrade > 0.04) {
+      r.speed = speedBeforeThrottle > topSpeed ? climbBleed(maelInfo.def, speedBeforeThrottle, topSpeed, dt) : topSpeed;
+    } else {
+      r.speed = THREE.MathUtils.lerp(r.speed, topSpeed, Math.min(1, dt * 4.5));
+    }
   }
   const maxCap = superActive ? 156 : Math.min(156, 86 * st.topSpeedMult * effBoost * Math.max(1.0, phys.baseSpeedMult));
   r.speed = THREE.MathUtils.clamp(r.speed, -14, maxCap);
@@ -1835,6 +1851,8 @@ export function updateHumanRacerPhysics(r, ctrl, dt) {
   const dLat = (r.speed * sinYaw * dt) * dir;
 
   r.relYaw -= f.curvature * ds;
+  // Maelstrom: the banked funnel carries you round the turn (the pull then drags you inward)
+  if (maelInfo && maelInfo.funnelP >= 0) r.relYaw += f.curvature * ds * funnelHold(maelInfo.def, r.u);
   r.relYaw = THREE.MathUtils.clamp(r.relYaw, -1.15, 1.15);
 
   // Just rescued onto a split branch and not steering: gently hold the middle of that branch so
@@ -1897,6 +1915,20 @@ export function updateHumanRacerPhysics(r, ctrl, dt) {
         break;
       }
     }
+  }
+
+  // MAELSTROM: the whirlpool drags you toward the drain lip; the high line pays, the lip bleeds speed
+  if (maelInfo && maelInfo.funnelP >= 0) {
+    applyVortexPull(r, dt);
+    if (r.isDrifting) r.driftCharge += 0.35 * dt; // drifting round the spiral charges faster
+    applyFunnelBands(r, getMaelstromInfo(r), dt, (rr) => {
+      if (isLocalHumanRacer(rr)) {
+        sound.playImpact(0.35);
+        spawnComicBubble('DRAIN LIP!', rr.worldPos, 'impact', 0.8);
+      }
+    });
+  } else if (r.maelBand) {
+    r.maelBand = 'none';
   }
 
   // THEMYSCIRA SEAMLESS TWISTING UPPER TRACK ENTRY (Flush alignment, ZERO jump or portal physics change!)
@@ -2079,6 +2111,7 @@ const THERMAL_EVENTS = {
 export function updateCourseFeatures(dt, time) {
   // 0a. Updraft Canyon wind columns + rings
   updateThermals(dt, time);
+  updateMaelstrom(dt);
 
   // 0b. Monorail Junction train (horn + caption on departure for players near the straight)
   if (updateMonorail(dt, time) && state.racers.some((r) => isNearMonorail(r))) {
@@ -2759,7 +2792,16 @@ export function updateAIRacer(r, dt) {
   const baseRaceSpeed = (r.aiBaseSpeed || 54.0) * diffScale * (0.62 + carSpd * 0.38) * (1 + skillBonus);
   const targetSpeed = (boosting ? (76 * carSpd * Math.min(1.12, diffScale)) : (baseRaceSpeed + rubberBand - Math.min(7.5, cornerSlow))) * statusScale;
 
-  r.speed = THREE.MathUtils.lerp(r.speed, targetSpeed, Math.min(1, dt * (statusScale < 0.8 ? 7.5 : 2.8 * (r.stats?.accelMult || 1))));
+  // Maelstrom: AI feels the same grade, and rides the high line / avoids the drain lip
+  const aiMael = getMaelstromInfo(r);
+  let aiTarget = targetSpeed;
+  if (aiMael) {
+    const ge = gradeEffects(aiMael.def, aiMael.grade);
+    aiTarget = aiTarget * ge.topSpeedMult + ge.topSpeedAdd * 0.8;
+    if (aiMael.band === 'high') aiTarget += aiMael.def.highLineBonus * 0.6;
+    else if (aiMael.band === 'drain') aiTarget *= 0.8;
+  }
+  r.speed = THREE.MathUtils.lerp(r.speed, aiTarget, Math.min(1, dt * (statusScale < 0.8 ? 7.5 : 2.8 * (r.stats?.accelMult || 1))));
 
   const aheadU = ((r.u + 0.055 * dir) % 1 + 1) % 1;
   const aheadInfo = getRoadDeckInfo(aheadU);
@@ -2841,6 +2883,16 @@ export function updateAIRacer(r, dt) {
     }
   }
 
+  // Maelstrom funnel: each AI picks a line per lap (skilled drivers favour the high line)
+  if (aiMael && aiMael.funnelP >= 0) {
+    if (r.aiMaelLap !== r.lap) {
+      r.aiMaelLap = r.lap;
+      r.aiMaelHigh = Math.random() < 0.3 + ((r.aiSkill || 0.92) - 0.85) * 3;
+    }
+    const line = r.aiMaelHigh ? 11.5 : 1.5; // the pull drags AI ~2-3 m inward of its aim
+    r.aiTargetLat = -aiMael.inward * line + Math.sin((r.u + (r.aiLanePref || 0)) * 90) * 1.2;
+  }
+
   // Allow AI state.racers to seamlessly take Themyscira twisting upper tracks when aligned!
   if (state.courseFeatures.jumpDecks.length && r.jumpDeckCooldown <= 0 && dir === 1 && !isAnyHumanRacer(r)) {
     for (const jd of state.courseFeatures.jumpDecks) {
@@ -2859,6 +2911,7 @@ export function updateAIRacer(r, dt) {
   const steerGain = (aheadInfo.isSplit || nowInfo.isSplit) ? 4.2 : 2.8;
   r.latVel = THREE.MathUtils.lerp(r.latVel, latDiff * steerGain, Math.min(1, dt * 5.8));
   r.lat += r.latVel * dt;
+  if (aiMael && aiMael.funnelP >= 0) applyVortexPull(r, dt, 0.85);
 
   const aiHalfW = getCarCollisionDims(r).halfW + 0.15;
   deflectPortalDividers(r, aiHalfW);

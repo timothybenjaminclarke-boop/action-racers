@@ -61,6 +61,7 @@ export const state = {
     thermals: [],
     monorail: null,
     storm: null,
+    maelstrom: null,
   },
 
   // Racers & selections

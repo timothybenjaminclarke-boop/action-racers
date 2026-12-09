@@ -1,7 +1,7 @@
 // =====================================================================================
 // RETIRED TRACKS ARCHIVE (Action Racers)
 // -------------------------------------------------------------------------------------
-// These seven course definitions were retired in favour of new tracks. They are kept here
+// These course definitions were retired in favour of new tracks. They are kept here
 // verbatim so nothing is lost. This file is NOT imported or bundled.
 //
 // To bring one back: paste its object into the COURSES array in src/data/courses.js and add
@@ -10,7 +10,7 @@
 //
 // Original slots:  #03 phantom (Titan Cup)   #07 atlantis (Justice Cup)   #08 themyscira (Titan Cup)
 //                  #11 oa (Cosmic Cup)       #12 watchtower (Cosmic Cup)  #13 blackhole (Infinity Cup)
-//                  #15 wormhole (Infinity Cup)
+//                  #15 wormhole (Infinity Cup)   #05 space / Galactic Warpway (Cosmic Cup, 2026-12: replaced by Maelstrom)
 // Why retired (see play-test notes): watchtower had a glide-pad respawn loop (73 AI falls in
 // 150s); oa's slalom gates / hard-light zones were decoration only; wormhole & blackhole were
 // generic space tracks; atlantis, themyscira & phantom were replaced by request.
@@ -499,5 +499,87 @@ export const RETIRED_COURSES = [
       { u: 0.96, lat: 0 }
     ],
     itemRows: [0.06, 0.32, 0.46, 0.53, 0.78, 0.90, 0.96]
+  },
+  {
+    id: 'space',
+    issueNum: 5,
+    coverTitle: 'GALACTIC WARPWAY',
+    coverSub: 'GRAVITY PORTALS',
+    bannerTitle: 'GALACTIC WARPWAY GP',
+    mapTitle: 'GALACTIC WARPWAY',
+    theme: 'space',
+    mechanicLabel: '✦ GRAVITY PORTALS',
+    mechanicHint: 'PORTALS FLIP GRAVITY',
+    invertedSegments: [1],
+    width: 28,
+    samples: 640, // 4 floating disconnected cosmic streets x 160 samples each!
+    finishU: 0.095, // Checkered Finish Line sits down Street 0 runway AFTER exiting the Homegate Portal!
+    fogColor: 0x05071a,
+    fogDensity: 0.00048,
+    abyssColor: 0x02030b,
+    // 4 FLOATING COSMIC STREETS LINKED BY CHOICE PORTALS — Homegate warps to start of Street 0, then sprint across Checkered Finish Line!
+    segments: [
+      // Street 0 (u: 0.00 -> 0.25): ARRIVAL PORTAL -> STARPORT FINISH RUNWAY -> Twin Choice Portal #1
+      [
+        new THREE.Vector3(0,    30,  220),
+        new THREE.Vector3(0,    30,    5),
+        new THREE.Vector3(18,   34, -175),
+        new THREE.Vector3(125,  42, -295)
+      ],
+      // Street 1 (u: 0.25 -> 0.50): NEBULA EXPRESS (Left +12m) vs ASTEROID BELT (Right -10m)
+      [
+        new THREE.Vector3(420, 118, -210),
+        new THREE.Vector3(475, 112,  -10),
+        new THREE.Vector3(415, 106,  185),
+        new THREE.Vector3(270, 110,  305)
+      ],
+      // Street 2 (u: 0.50 -> 0.75): WORMHOLE CANYON (Left -8m) vs HYPERLANE (Right +11m)
+      [
+        new THREE.Vector3(-240, 158,  250),
+        new THREE.Vector3(-340, 134,   70),
+        new THREE.Vector3(-320,  92, -125),
+        new THREE.Vector3(-205,  76, -285)
+      ],
+      // Street 3 (u: 0.75 -> 1.00): SUPERNOVA RETURNWAY -> Homegate Warp back to Street 0 Start!
+      [
+        new THREE.Vector3(-95,  88,  415),
+        new THREE.Vector3(85,   74,  485),
+        new THREE.Vector3(175,  52,  365),
+        new THREE.Vector3(85,   40,  235)
+      ]
+    ],
+    sectorNames: [
+      ['STARPORT FINISH RUNWAY', 'STARPORT FINISH RUNWAY'],
+      ['NEBULA EXPRESS (UPPER)', 'ASTEROID BELT (LOWER)'],
+      ['WORMHOLE CANYON (LOW)', 'COSMIC HYPERLANE (HIGH)'],
+      ['SUPERNOVA RUN (LEFT)', 'SUPERNOVA RUN (RIGHT)']
+    ],
+    splits: [
+      { start: 0.252, end: 0.496, maxGap: 13.0, extraOut: 21.0, leftElev: 12.0, rightElev: -10.0 },
+      { start: 0.502, end: 0.746, maxGap: 12.5, extraOut: 20.0, leftElev: -8.0, rightElev: 11.0 },
+      { start: 0.785, end: 0.945, maxGap: 6.5,  extraOut: 13.0, leftElev: 5.0,  rightElev: -4.5 }
+    ],
+    openDropZones: [
+      { start: 0.25, end: 0.50 },
+      { start: 0.50, end: 0.75 },
+      { start: 0.78, end: 0.95 }
+    ],
+    controlPoints: [],
+    boostPads: [
+      { u: 0.045, lat: 0 },     // Final Homegate Sprint Boost right into the Finish Line!
+      { u: 0.145, lat: 0 },
+      { u: 0.205, lat: -5.5 },  // Aim Left Cyan Portal
+      { u: 0.205, lat:  5.5 },  // Aim Right Gold Portal
+      { u: 0.33,  lat: -21.0 },
+      { u: 0.34,  lat:  21.0 },
+      { u: 0.43,  lat:  21.0 },
+      { u: 0.58,  lat: -20.5 },
+      { u: 0.67,  lat: -20.5 },
+      { u: 0.62,  lat:  20.5 },
+      { u: 0.84,  lat: -14.0 },
+      { u: 0.86,  lat:  14.0 },
+      { u: 0.96,  lat: 0 }
+    ],
+    itemRows: [0.15, 0.31, 0.41, 0.57, 0.68, 0.82, 0.91]
   },
 ];

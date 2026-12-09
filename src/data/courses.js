@@ -306,86 +306,92 @@ export const COURSES = [
     itemRows: [0.07, 0.16, 0.26, 0.38, 0.54, 0.70, 0.85, 0.95]
   },
   {
-    id: 'space',
+    id: 'maelstrom',
     issueNum: 5,
-    coverTitle: 'GALACTIC WARPWAY',
-    coverSub: 'GRAVITY PORTALS',
-    bannerTitle: 'GALACTIC WARPWAY GP',
-    mapTitle: 'GALACTIC WARPWAY',
-    theme: 'space',
-    mechanicLabel: '✦ GRAVITY PORTALS',
-    mechanicHint: 'PORTALS FLIP GRAVITY',
-    invertedSegments: [1],
+    coverTitle: 'MAELSTROM',
+    coverSub: 'THE STAR-SEA WHIRLPOOL',
+    bannerTitle: 'MAELSTROM GP',
+    mapTitle: 'MAELSTROM',
+    theme: 'maelstrom',
+    mechanicLabel: '🌀 VORTEX PULL',
+    mechanicHint: 'HOLD THE HIGH LINE • SAVE BOOST FOR THE CLIMB',
+    allowCrestAirtime: true,
     width: 28,
-    samples: 640, // 4 floating disconnected cosmic streets x 160 samples each!
-    finishU: 0.095, // Checkered Finish Line sits down Street 0 runway AFTER exiting the Homegate Portal!
-    fogColor: 0x05071a,
-    fogDensity: 0.00048,
-    abyssColor: 0x02030b,
-    // 4 FLOATING COSMIC STREETS LINKED BY CHOICE PORTALS — Homegate warps to start of Street 0, then sprint across Checkered Finish Line!
-    segments: [
-      // Street 0 (u: 0.00 -> 0.25): ARRIVAL PORTAL -> STARPORT FINISH RUNWAY -> Twin Choice Portal #1
-      [
-        new THREE.Vector3(0,    30,  220),
-        new THREE.Vector3(0,    30,    5),
-        new THREE.Vector3(18,   34, -175),
-        new THREE.Vector3(125,  42, -295)
-      ],
-      // Street 1 (u: 0.25 -> 0.50): NEBULA EXPRESS (Left +12m) vs ASTEROID BELT (Right -10m)
-      [
-        new THREE.Vector3(420, 118, -210),
-        new THREE.Vector3(475, 112,  -10),
-        new THREE.Vector3(415, 106,  185),
-        new THREE.Vector3(270, 110,  305)
-      ],
-      // Street 2 (u: 0.50 -> 0.75): WORMHOLE CANYON (Left -8m) vs HYPERLANE (Right +11m)
-      [
-        new THREE.Vector3(-240, 158,  250),
-        new THREE.Vector3(-340, 134,   70),
-        new THREE.Vector3(-320,  92, -125),
-        new THREE.Vector3(-205,  76, -285)
-      ],
-      // Street 3 (u: 0.75 -> 1.00): SUPERNOVA RETURNWAY -> Homegate Warp back to Street 0 Start!
-      [
-        new THREE.Vector3(-95,  88,  415),
-        new THREE.Vector3(85,   74,  485),
-        new THREE.Vector3(175,  52,  365),
-        new THREE.Vector3(85,   40,  235)
-      ]
+    samples: 760,
+    fogColor: 0x041a24,
+    fogDensity: 0.00042,
+    abyssColor: 0x020c12,
+    // Whirlpool tuning (track fractions re-derived from the layout; tests/maelstrom.test.js checks them).
+    // funnel: the 2.25-turn spiral down; climb: the steep wall back up to the rim.
+    maelstrom: {
+      center: { x: 0, z: 0 },
+      rimY: 62,
+      bottomY: -6,
+      funnel: { start: 0.205, end: 0.665 },
+      climb: { start: 0.688, end: 0.84 },
+      pullMin: 2.6,
+      pullMax: 8.6,
+      bankMin: 0.16,
+      bankMax: 0.38,
+      drainWidth: 4.5,
+      highLineWidth: 6.0,
+      highLineBonus: 9.0,
+      drainDrag: 0.9,
+      gradeGravity: 40,
+      climbCapLoss: 1.6,
+      descentBonus: 90,
+      climbDrag: 4.5
+    },
+    splits: [],
+    openDropZones: [],
+    flyoverShots: [
+      { kind: 'orbit', center: { x: 0, y: 18, z: 0 }, radius: 225, height: 78, sweep: 1.25 },
+      { kind: 'chase', u: 0.69 }
     ],
-    sectorNames: [
-      ['STARPORT FINISH RUNWAY', 'STARPORT FINISH RUNWAY'],
-      ['NEBULA EXPRESS (UPPER)', 'ASTEROID BELT (LOWER)'],
-      ['WORMHOLE CANYON (LOW)', 'COSMIC HYPERLANE (HIGH)'],
-      ['SUPERNOVA RUN (LEFT)', 'SUPERNOVA RUN (RIGHT)']
-    ],
-    splits: [
-      { start: 0.252, end: 0.496, maxGap: 13.0, extraOut: 21.0, leftElev: 12.0, rightElev: -10.0 },
-      { start: 0.502, end: 0.746, maxGap: 12.5, extraOut: 20.0, leftElev: -8.0, rightElev: 11.0 },
-      { start: 0.785, end: 0.945, maxGap: 6.5,  extraOut: 13.0, leftElev: 5.0,  rightElev: -4.5 }
-    ],
-    openDropZones: [
-      { start: 0.25, end: 0.50 },
-      { start: 0.50, end: 0.75 },
-      { start: 0.78, end: 0.95 }
-    ],
-    controlPoints: [],
+    // Rim straight -> sweepers -> 2.25-turn tightening spiral down the whirlpool (R 120 -> 60 m,
+    // y 62 -> -6) -> slingshot out under the funnel -> ~20% climb up the wall -> crest -> rim.
+    controlPoints: (() => {
+      const pts = [
+        new THREE.Vector3(-300, 60, 150), // 0: Start / finish on the rim
+        new THREE.Vector3(-300, 60, 0),
+        new THREE.Vector3(-282, 60, -95),
+        new THREE.Vector3(-215, 62, -142),
+        new THREE.Vector3(-120, 62, -128) // Lining up on the whirlpool's edge
+      ];
+      const R0 = 120, R1 = 60, turns = 2.25, yTop = 62, yBot = -6, n = 34;
+      for (let k = 0; k < n; k++) {
+        const f = k / (n - 1);
+        const th = -Math.PI / 2 + f * turns * Math.PI * 2;
+        const R = R0 + (R1 - R0) * f;
+        const y = yTop + (yBot - yTop) * (f * f * (3 - 2 * f) * 0.35 + f * 0.65);
+        pts.push(new THREE.Vector3(R * Math.cos(th), y, R * Math.sin(th)));
+      }
+      pts.push(
+        new THREE.Vector3(61, -6, 32),    // Slingshot out of the eye...
+        new THREE.Vector3(64, -5, 72),    // ...under the funnel
+        new THREE.Vector3(73, 8, 160),    // THE CLIMB
+        new THREE.Vector3(68, 24, 258),
+        new THREE.Vector3(30, 42, 345),
+        new THREE.Vector3(-22, 56, 392),
+        new THREE.Vector3(-62, 63, 410),  // Crest (airtime if you bring the speed)
+        new THREE.Vector3(-100, 60, 418),
+        new THREE.Vector3(-170, 58, 415),
+        new THREE.Vector3(-255, 59, 362),
+        new THREE.Vector3(-296, 60, 270)
+      );
+      return pts;
+    })(),
+    // Funnel pads sit ONLY on the outer high line (negative lat = outside of the whirlpool)
     boostPads: [
-      { u: 0.045, lat: 0 },     // Final Homegate Sprint Boost right into the Finish Line!
-      { u: 0.145, lat: 0 },
-      { u: 0.205, lat: -5.5 },  // Aim Left Cyan Portal
-      { u: 0.205, lat:  5.5 },  // Aim Right Gold Portal
-      { u: 0.33,  lat: -21.0 },
-      { u: 0.34,  lat:  21.0 },
-      { u: 0.43,  lat:  21.0 },
-      { u: 0.58,  lat: -20.5 },
-      { u: 0.67,  lat: -20.5 },
-      { u: 0.62,  lat:  20.5 },
-      { u: 0.84,  lat: -14.0 },
-      { u: 0.86,  lat:  14.0 },
-      { u: 0.96,  lat: 0 }
+      { u: 0.04,  lat: 0 },
+      { u: 0.17,  lat: 0 },
+      { u: 0.33,  lat: -9.5 },
+      { u: 0.47,  lat: -9.5 },
+      { u: 0.59,  lat: -9.5 },
+      { u: 0.635, lat: -9.5 },
+      { u: 0.90,  lat: 0 }
     ],
-    itemRows: [0.15, 0.31, 0.41, 0.57, 0.68, 0.82, 0.91]
+    itemRows: [0.12, 0.27, 0.41, 0.53, 0.75, 0.92]
   },
   // ==================== 7 NEW SUPERHERO TRACKS (~2,800-3,200m EACH!) ====================
   {
@@ -1195,7 +1201,7 @@ export const GRAND_PRIXS = [
     difficultyLabel: 'MASTER',
     aiSpeedScale: 1.21,
     aiCarTier: 2,
-    courseIndices: [4, 9, 10, 11], // Galactic Warpway, Speed Force, Storm Coast, Clocktower Harbour
+    courseIndices: [4, 9, 10, 11], // Maelstrom, Speed Force, Storm Coast, Clocktower Harbour
     unlocksGp: 3,
     unlocksCarTier: 3,
     unlockText: 'UNLOCKED: INFINITY CUP + LEAGUE 4 CARS!',
