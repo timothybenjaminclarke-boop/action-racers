@@ -247,9 +247,18 @@ export function buildDreadnought(course) {
   const ceilTex = makeCeilingTexture();
   D.wallMat = new THREE.MeshLambertMaterial({ map: wallTex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide });
   D.ceilMat = new THREE.MeshLambertMaterial({ map: ceilTex, side: THREE.DoubleSide });
-  const heightAt = (u) => (inZone(D0.hangar, u) >= 0 ? HANGAR_H : HULL_H);
+  // Bays blend in over ~25 m so walls and ceiling flare out instead of stepping
+  const EDGE = 0.01;
+  const bayBlend = (zone, u) => {
+    const span = wrap01(zone.end - zone.start);
+    const d = wrap01(u - (zone.start - EDGE));
+    if (d > span + 2 * EDGE) return 0;
+    const k = Math.min(d / EDGE, (span + 2 * EDGE - d) / EDGE, 1);
+    return k * k * (3 - 2 * k);
+  };
+  const heightAt = (u) => HULL_H + (HANGAR_H - HULL_H) * bayBlend(D0.hangar, u);
   // Wider bays so parked fighters and reactor columns sit inside the hull, off the road
-  const padAt = (u) => (inZone(D0.hangar, u) >= 0 ? 13 : (inZone(D0.zeroG, u) >= 0 ? 9 : 2.5));
+  const padAt = (u) => 2.5 + 10.5 * bayBlend(D0.hangar, u) + 6.5 * bayBlend(D0.zeroG, u);
   D.padAt = padAt;
   const i0 = Math.floor(D0.hull.start * N);
   const i1 = Math.floor(D0.hull.end * N);
@@ -321,7 +330,7 @@ export function buildDreadnought(course) {
   // --- Closing trench walls: panels along both edges that slide inward ---
   D0.trenchWalls.forEach((tw) => {
     const panels = [];
-    const panelMat = toonMat(0x58627e);
+    const panelMat = toonMat(0x4a5673);
     const stripeMat = new THREE.MeshBasicMaterial({ color: 0xffab00 });
     const L = state.TRACK_LENGTH || 2500;
     const len = wrap01(tw.end - tw.start) * L;
@@ -331,11 +340,12 @@ export function buildDreadnought(course) {
       for (const side of [-1, 1]) {
         const g = new THREE.Group();
         // Unit-wide slab, stretched every frame to fill from the moving wall face out to the hull
-        const slab = new THREE.Mesh(new THREE.BoxGeometry(1, 7, len / count - 0.4), panelMat);
-        const band = new THREE.Mesh(new THREE.BoxGeometry(1, 0.9, len / count - 0.3), stripeMat);
+        // Panels overlap so the wall reads as one surface on the curve; no ink outline (it would be
+        // stretched with the slab into thick black blocks)
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(1, 7, len / count + 0.8), panelMat);
+        const band = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.9, len / count + 0.8), stripeMat);
         band.position.y = 3.1;
         g.add(slab, band);
-        attachInkOutline(slab, 0.12);
         worldGroup.add(g);
         panels.push({ g, u, side });
       }
