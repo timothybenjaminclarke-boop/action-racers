@@ -373,7 +373,7 @@ export function buildTrackGeometry(course) {
     space: 0x11183d, phantom: 0x1e0b42, fortress: 0x0e244a, skyscraper: 0x1e2b58,
     gotham: 0x12131d, atlantis: 0x06324d, apokolips: 0x2b0a0a,
     speedforce: 0x3b0712, themyscira: 0x383447, oa: 0x053d22, harbour: 0x2c2433, canyon: 0x4a2a20, carnival: 0x2a1a33, retro: 0x7a8aa0, storm: 0x3a3d45,
-    blackhole: 0x1a0b33, asteroids: 0x262b40, wormhole: 0x2a094f, starbattle: 0x1c253b
+    blackhole: 0x1a0b33, asteroids: 0x262b40, wormhole: 0x2a094f, starbattle: 0x1c253b, maelstrom: 0x06303a
   };
   const underMat = toonMat(underColorMap[course.theme] || 0x162044);
 
@@ -739,7 +739,7 @@ export function buildTrackGeometry(course) {
     const info = getRoadDeckInfo(uNow, course);
 
     // Space/Oa/Watchtower/GP4 float freely; never put concrete pillars under vertical loops!
-    const skipPylons = ['space', 'oa', 'watchtower', 'blackhole', 'asteroids', 'wormhole', 'starbattle'].includes(course.theme) || f.up.y < 0.72;
+    const skipPylons = ['space', 'oa', 'watchtower', 'blackhole', 'asteroids', 'wormhole', 'starbattle', 'maelstrom'].includes(course.theme) || f.up.y < 0.72;
     if (!skipPylons && !hasLowerTrackBeneath(i, f.pos)) {
       if (info.isSplit) {
         [info.leftDeck, info.rightDeck].forEach((dk) => {
@@ -759,7 +759,7 @@ export function buildTrackGeometry(course) {
     }
 
     // Periodic Neon Arches ONLY on clean non-split, non-feature stretches (NEVER blocking splits, ramps, tunnels, portals, wormhole rings, or loops!)
-    if (course.theme !== 'space' && course.theme !== 'wormhole' && i % 32 === 0 && i !== 0 && !info.isSplit && !isNearAnySplit(uNow) && !isNearCourseFeature(uNow, f)) {
+    if (course.theme !== 'space' && course.theme !== 'wormhole' && course.theme !== 'maelstrom' && i % 32 === 0 && i !== 0 && !info.isSplit && !isNearAnySplit(uNow) && !isNearCourseFeature(uNow, f)) {
       const archGroup = new THREE.Group();
       archGroup.position.copy(f.pos);
       archGroup.quaternion.copy(makeTrackQuaternion(f));

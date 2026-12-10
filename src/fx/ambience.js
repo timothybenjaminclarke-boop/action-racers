@@ -19,6 +19,7 @@ const PRESETS = {
   space: { count: 320, size: 0.55, box: [100, 60, 100], vel: [0, 0, 0], jitter: [0.6, 0.6, 0.6], colors: [0xffffff, 0x9be7ff, 0xff9bf2], flicker: 3, opacity: 0.8 },
   asteroids: { count: 320, size: 0.55, box: [100, 60, 100], vel: [0, 0, 0], jitter: [0.8, 0.8, 0.8], colors: [0xffffff, 0xc7b7ff], flicker: 3, opacity: 0.75 },
   starbattle: { count: 260, size: 0.6, box: [100, 60, 100], vel: [0, 0, 0], jitter: [1, 1, 1], colors: [0xffffff, 0xff8a80], flicker: 4, opacity: 0.75 },
+  maelstrom: { count: 360, size: 0.6, box: [90, 50, 90], vel: [0, -1.6, 0], jitter: [2.2, 0.8, 2.2], colors: [0xffffff, 0x7ff5e6, 0x00e5ff], flicker: 4, opacity: 0.8 },
   blackhole: { count: 300, size: 0.55, box: [100, 60, 100], vel: [0, 0, 0], jitter: [0.6, 0.6, 0.6], colors: [0xffd180, 0xffffff], flicker: 3, opacity: 0.7 },
 };
 

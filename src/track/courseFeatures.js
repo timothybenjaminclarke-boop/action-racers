@@ -20,6 +20,7 @@ import {
 } from './trackEngine.js';
 import { buildDrawbridge } from './drawbridge.js';
 import { buildThermals } from './thermals.js';
+import { buildMaelstrom } from './maelstrom.js';
 import { buildMonorail } from './monorail.js';
 import { buildStorm } from './storm.js';
 import { buildBlackHoleVisual } from './blackHole.js';
@@ -953,5 +954,8 @@ course.hydroTunnels.forEach((tun) => {
 
   // 12. STORM COAST PUDDLES, RAIN AND LIGHTNING
   buildStorm(course);
+
+  // 13. MAELSTROM WHIRLPOOL (funnel, drain lip, high line, debris, arches)
+  buildMaelstrom(course);
 }
 

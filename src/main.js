@@ -162,6 +162,8 @@ import {
 } from './net/onlineMultiplayer.js';
 import { createInputController } from './utils/inputState.js';
 import { resetCarnival, buildCarnivalPadRings, updateCarnival } from './track/carnival.js';
+import { funnelBank } from './utils/maelstromMath.js';
+import { buildMaelstromDecor, getMaelstromEnginePitch, updateMaelstrom } from './track/maelstrom.js';
 import { updateStorm, takeStormCaption } from './track/storm.js';
 import { sanitizeRoomCode } from './utils/protocol.js';
 import { getNextUnlockedCourseIdx } from './utils/progression.js';
@@ -495,7 +497,16 @@ function loadCourse(courseOrIndex) {
         const segIdx = Math.floor((i / N) * course.segments.length);
         if (course.invertedSegments.includes(segIdx)) invertRoll = Math.PI;
       }
-      const bank = invertRoll ? -baseBank : baseBank;
+      let bank = invertRoll ? -baseBank : baseBank;
+      // Maelstrom: lean the road into the whirlpool (inner edge down), steeper the deeper you go
+      if (course.maelstrom) {
+        const extra = funnelBank(course.maelstrom, i / N);
+        if (extra > 0) {
+          const c = course.maelstrom.center;
+          const inward = rightFlat.x * (c.x - pos.x) + rightFlat.z * (c.z - pos.z);
+          bank -= Math.sign(inward) * extra;
+        }
+      }
       const totalRoll = bank + twistAngle + invertRoll;
       const cosB = Math.cos(totalRoll);
       const sinB = Math.sin(totalRoll);
@@ -556,6 +567,7 @@ function loadCourse(courseOrIndex) {
     asteroids: () => buildAsteroidsDecor(course),
     wormhole: () => buildWormholeDecor(course),
     starbattle: () => buildStarBattleDecor(course),
+    maelstrom: () => buildMaelstromDecor(course),
   };
   (decorBuilders[course.theme] || decorBuilders.metropolis)();
   buildAmbience(course.theme, camera.position);
@@ -1477,6 +1489,7 @@ function animate() {
   // Animate ambient spectacle outside racing (during racing, updateCourseFeatures handles these once!)
   if (state.gameState !== 'racing') {
     for (const bh of state.courseFeatures.blackHoles) updateBlackHoleVisual(bh.visual, dt);
+    updateMaelstrom(dt);
     for (const gp of state.courseFeatures.glideLaunchPads) {
       gp.arrows.forEach((a) => {
         const cycle = ((animTime * 1.55 + a.idx * 0.333) % 1);
@@ -1658,7 +1671,7 @@ function animate() {
         primary.isDrifting,
         isBoost,
         true,
-        primary.stats?.enginePitch || 1.0
+        (primary.stats?.enginePitch || 1.0) * getMaelstromEnginePitch(primary)
       );
     }
   } else if (state.gameState === 'finished') {

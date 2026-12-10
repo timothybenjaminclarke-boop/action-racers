@@ -8,6 +8,7 @@ import { sound } from '../audio/ComicSoundEngine.js';
 import { getHalfPipeProfile, getCoursePhysics } from '../track/trackEngine.js';
 import { getDrawbridgeHud } from '../track/drawbridge.js';
 import { getThermalHud } from '../track/thermals.js';
+import { getMaelstromHud } from '../track/maelstrom.js';
 import { getCarnivalBeatPhase } from '../track/carnival.js';
 import { getMonorailHud } from '../track/monorail.js';
 import { getStormHud } from '../track/storm.js';
@@ -433,12 +434,12 @@ export function updateHUD(dt, getSortedRacersFn) {
       }
       val = Math.abs(activeWind) > 0.4 ? (activeWind > 0 ? 'CROSSWIND ►' : '◄ CROSSWIND') : 'CLEAR AIR';
       warn = Math.abs(activeWind) > 0.4;
-    } else if (c.id === 'space') {
-      label = '🌀 GRAVITY';
-      const inverted = physNow.zoneTag === 'UPSIDE DOWN';
-      val = inverted ? 'UPSIDE DOWN' : 'UPRIGHT';
-      warn = inverted;
-      hot = !inverted;
+    } else if (c.id === 'maelstrom') {
+      label = '🌀 VORTEX';
+      const mh = getMaelstromHud(primary);
+      val = mh ? mh.val : 'CALM WATERS';
+      hot = Boolean(mh && mh.hot);
+      warn = Boolean(mh && mh.warn);
     } else if (c.id === 'gotham') {
       label = '🦇 BAT-GRAPPLE';
       val = primary.grappleActive ? 'SWINGING!' : 'DRIFT CORNERS';
