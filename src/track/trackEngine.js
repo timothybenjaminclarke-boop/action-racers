@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { inGap as inJumpGap, onSlag } from '../utils/foundryMath.js';
 import { PALETTE, SHORTCUT_WIDTH } from '../config/constants.js';
 import { state } from '../state/gameState.js';
 import {
@@ -45,6 +46,23 @@ export function isInDrawbridgeGap(course, u) {
   if (!db) return false;
   const w = ((u % 1) + 1) % 1;
   return w >= db.gapU - db.gapHalfU && w <= db.gapU + db.gapHalfU;
+}
+
+// Road missing: crossover-jump gaps (Foundry, Dreadnought) and lane-only gaps (Rooftops alleys
+// and the grind cable). side 0 = the whole road; -1 / +1 = that fork lane only.
+export function isInRoadGap(course, u, side = 0) {
+  const js = course && course.crossoverJumps;
+  if (js) {
+    for (const j of js) {
+      if ((j.side || 0) === side && inJumpGap(j, u)) return true;
+    }
+  }
+  const rt = course && course.rooftops;
+  if (rt && side === rt.side) {
+    const w = ((u % 1) + 1) % 1;
+    if (w >= rt.cable.start && w <= rt.cable.end) return true;
+  }
+  return false;
 }
 
 // Returns exact deck geometry / guardrails / split chasm info at any normalized track u
@@ -201,6 +219,31 @@ export function getCoursePhysics(course, u, r = null) {
     out.steerMult *= 0.86;
     out.zoneTag = 'PUDDLE';
   }
+
+  // Crossfire Foundry: slag on the outside of the corners has almost no grip
+  if (r && course.slagStrips && (r.airLift || 0) < 0.5) {
+    for (const sl of course.slagStrips) {
+      if (onSlag(sl, wrapped, r.lat || 0, (course.width || 28) / 2)) {
+        out.steerMult *= 0.5;
+        out.driftSlipMult *= 1.5;
+        out.zoneTag = 'SLAG';
+        break;
+      }
+    }
+  }
+
+  // Dreadnought Run: zero-G engine bay (low grip, long drifts)
+  const zg = course.dreadnought && course.dreadnought.zeroG;
+  if (zg && wrapped >= zg.start && wrapped <= zg.end) {
+    out.steerMult *= 0.6;
+    out.driftSlipMult *= 1.7;
+    out.driftChargeMult *= 1.35;
+    out.iceSlide = true;
+    out.zoneTag = 'ZERO-G';
+  }
+
+  // Crossfire Foundry: almost no steering while flying a crossover jump
+  if (r && r.foundryJumpIdx >= 0) out.steerMult *= 0.35;
 
   // Glide Override (Watchtower Up-Arrow Glide Pads & Lantern Prism Tactical Hop)
   if (r && (r.glideTimer || 0) > 0) {
@@ -373,7 +416,7 @@ export function buildTrackGeometry(course) {
     space: 0x11183d, phantom: 0x1e0b42, fortress: 0x0e244a, skyscraper: 0x1e2b58,
     gotham: 0x12131d, atlantis: 0x06324d, apokolips: 0x2b0a0a,
     speedforce: 0x3b0712, themyscira: 0x383447, oa: 0x053d22, harbour: 0x2c2433, canyon: 0x4a2a20, carnival: 0x2a1a33, retro: 0x7a8aa0, storm: 0x3a3d45,
-    blackhole: 0x1a0b33, asteroids: 0x262b40, wormhole: 0x2a094f, starbattle: 0x1c253b, maelstrom: 0x06303a
+    blackhole: 0x1a0b33, asteroids: 0x262b40, wormhole: 0x2a094f, starbattle: 0x1c253b, maelstrom: 0x06303a, foundry: 0x2a1410
   };
   const underMat = toonMat(underColorMap[course.theme] || 0x162044);
 
@@ -521,9 +564,13 @@ export function buildTrackGeometry(course) {
       const r1 = info1.isSplit ? info1.rightDeck : { min: 0, max: halfW, elev: 0 };
       // Leave the canal gap open on the drawbridge fork; the bridge leaves fill it
       const inGap = isInDrawbridgeGap(course, i / state.TRACK_SAMPLES) && isInDrawbridgeGap(course, (i + 1) / state.TRACK_SAMPLES);
-      if (!inGap) pushDeckSegment(i, i + 1, l0, l1);
-      pushDeckSegment(i, i + 1, r0, r1);
-    } else {
+      const uA = i / state.TRACK_SAMPLES;
+      const uB = ((i + 1) % state.TRACK_SAMPLES) / state.TRACK_SAMPLES;
+      const laneGapL = isInRoadGap(course, uA, -1) && isInRoadGap(course, uB, -1);
+      const laneGapR = isInRoadGap(course, uA, 1) && isInRoadGap(course, uB, 1);
+      if (!inGap && !laneGapL) pushDeckSegment(i, i + 1, l0, l1);
+      if (!laneGapR) pushDeckSegment(i, i + 1, r0, r1);
+    } else if (!(isInRoadGap(course, i / state.TRACK_SAMPLES) && isInRoadGap(course, ((i + 1) % state.TRACK_SAMPLES) / state.TRACK_SAMPLES))) {
       pushDeckSegment(i, i + 1, info0.leftDeck, info1.leftDeck);
     }
   }
@@ -591,7 +638,9 @@ export function buildTrackGeometry(course) {
       const uHere = i / state.TRACK_SAMPLES;
       const info = getRoadDeckInfo(uHere, course);
       const hasRail = (side === -1 ? info.leftDeck.hasLeftRail : (info.rightDeck ? info.rightDeck.hasRightRail : info.leftDeck.hasRightRail))
-        && !(side === -1 && info.isSplit && isInDrawbridgeGap(course, uHere));
+        && !(side === -1 && info.isSplit && isInDrawbridgeGap(course, uHere))
+        && !isInRoadGap(course, uHere)
+        && !(info.isSplit && isInRoadGap(course, uHere, side));
       if (hasRail) {
         const f = state.trackFrames[i];
         const latEdge = side === -1 ? info.leftDeck.min - 0.45 : (info.rightDeck ? info.rightDeck.max : info.leftDeck.max) + 0.45;
@@ -650,6 +699,11 @@ export function buildTrackGeometry(course) {
   // Helper: keep periodic neon arches clear of hydro-tunnels, jump ramps/decks, shortcut portals, lightning gates & vertical loops!
   function isNearCourseFeature(u, f) {
     if (f && f.up.y < 0.72) return true;
+    if (course.crossoverJumps) {
+      for (const j of course.crossoverJumps) {
+        if (u >= j.takeoffU - 0.02 && u <= j.landU + 0.03) return true;
+      }
+    }
     if (course.hydroTunnels) {
       for (const tun of course.hydroTunnels) {
         if (u >= tun.start - 0.015 && u <= tun.end + 0.015) return true;
@@ -739,7 +793,7 @@ export function buildTrackGeometry(course) {
     const info = getRoadDeckInfo(uNow, course);
 
     // Space/Oa/Watchtower/GP4 float freely; never put concrete pillars under vertical loops!
-    const skipPylons = ['space', 'oa', 'watchtower', 'blackhole', 'asteroids', 'wormhole', 'starbattle', 'maelstrom'].includes(course.theme) || f.up.y < 0.72;
+    const skipPylons = ['space', 'oa', 'watchtower', 'blackhole', 'asteroids', 'wormhole', 'starbattle', 'maelstrom', 'foundry'].includes(course.theme) || f.up.y < 0.72;
     if (!skipPylons && !hasLowerTrackBeneath(i, f.pos)) {
       if (info.isSplit) {
         [info.leftDeck, info.rightDeck].forEach((dk) => {

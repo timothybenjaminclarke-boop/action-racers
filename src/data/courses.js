@@ -18,28 +18,42 @@ export const COURSES = [
     id: 'metropolis',
     issueNum: 1,
     cupIndex: 0,
-    coverTitle: 'METROPOLIS MIDNIGHT',
-    coverSub: 'SOLAR SEARCHLIGHTS',
-    bannerTitle: 'METROPOLIS MIDNIGHT GP',
+    coverTitle: 'METROPOLIS ROOFTOPS',
+    coverSub: 'STREET OR ROOF?',
+    bannerTitle: 'METROPOLIS ROOFTOPS GP',
     mapTitle: 'METROPOLIS',
     theme: 'metropolis',
-    mechanicLabel: '☀ SOLAR BEAMS',
-    mechanicHint: 'RIDE GOLD BEAMS FOR NITRO',
+    mechanicLabel: '🏙 ROOFTOPS',
+    mechanicHint: 'TAKE THE ROOF FOR SOLAR NITRO • BALANCE ON THE CABLE',
     width: 28,
     samples: 440,
     fogColor: 0x090d1e,
     fogDensity: 0.0013,
     abyssColor: 0x060918,
     allowCrestAirtime: false,
-    splits: [],
+    // Fork: left lane climbs a parking-garage ramp to the rooftops (+12 m); right lane is the street.
+    // Track fractions are checked in tests/rooftops.test.js.
+    splits: [
+      { start: 0.58, end: 0.80, maxGap: 5.0, extraOut: 12.5, leftElev: 12, rightElev: 0 }
+    ],
     openDropZones: [],
+    rooftops: {
+      splitIdx: 0,
+      side: -1,
+      elev: 12,
+      cable: { start: 0.662, end: 0.690 },
+      billboards: [0.704, 0.736]
+    },
+    // Alley hops between rooftops (left lane only)
+    crossoverJumps: [
+      { takeoffU: 0.634, landU: 0.651, height: 3.4, gapStart: 0.639, gapEnd: 0.646, side: -1 },
+      { takeoffU: 0.711, landU: 0.728, height: 3.4, gapStart: 0.716, gapEnd: 0.723, side: -1 }
+    ],
+    // Solar beams now only sweep the rooftops
     solarBeams: [
-      { u: 0.09, speed: 1.05, amp: 8.8, phase: 0.0 },
-      { u: 0.24, speed: 1.25, amp: 9.2, phase: 1.4 },
-      { u: 0.41, speed: 1.15, amp: 8.6, phase: 2.7 },
-      { u: 0.56, speed: 1.30, amp: 9.0, phase: 0.8 },
-      { u: 0.72, speed: 1.10, amp: 9.2, phase: 3.5 },
-      { u: 0.88, speed: 1.20, amp: 8.5, phase: 2.1 }
+      { u: 0.656, speed: 1.15, amp: 5.5, phase: 0.0, center: -15.75, elev: 12 },
+      { u: 0.697, speed: 1.30, amp: 5.5, phase: 1.6, center: -15.75, elev: 12 },
+      { u: 0.745, speed: 1.10, amp: 5.5, phase: 3.1, center: -15.75, elev: 12 }
     ],
     // Fixed hairpin (cp 10-12 widened so minR > 24m & zero rail folding or wall pass-through!)
     controlPoints: [
@@ -62,12 +76,12 @@ export const COURSES = [
       { u: 0.175, lat: -4.5 },
       { u: 0.310, lat: 4.2 },
       { u: 0.440, lat: 0 },
-      { u: 0.585, lat: -4.0 },
-      { u: 0.725, lat: 4.5 },
+      { u: 0.625, lat: -15.5 },
+      { u: 0.70, lat: 15.5 },
       { u: 0.860, lat: 0 },
       { u: 0.945, lat: -3.2 }
     ],
-    itemRows: [0.11, 0.28, 0.49, 0.68, 0.85]
+    itemRows: [0.11, 0.28, 0.49, 0.555, 0.85]
   },
   {
     id: 'fortress',
@@ -413,9 +427,9 @@ export const COURSES = [
     abyssColor: 0x05060b,
     grappleAnchors: [
       { start: 0.31, end: 0.42, side: 1 },
-      { start: 0.46, end: 0.56, side: -1 },
+      { start: 0.46, end: 0.56, side: 1 },
       { start: 0.74, end: 0.85, side: 1 },
-      { start: 0.87, end: 0.95, side: -1 }
+      { start: 0.87, end: 0.95, side: 1 }
     ],
     splits: [
       { start: 0.60, end: 0.72, maxGap: 5.2, extraOut: 11.5, leftElev: 3.0, rightElev: -2.5 }
@@ -587,80 +601,74 @@ export const COURSES = [
     itemRows: [0.1132, 0.247, 0.4167, 0.6396, 0.8499, 0.9649]
   },
   {
-    id: 'apokolips',
+    id: 'foundry',
     issueNum: 9,
-    coverTitle: 'APOKOLIPS FORGE',
-    coverSub: 'LAVA SPIRAL & GEYSERS',
-    bannerTitle: 'APOKOLIPS FORGE GP',
-    mapTitle: 'APOKOLIPS',
-    theme: 'apokolips',
-    mechanicLabel: '🌋 LAVA GEYSERS',
-    mechanicHint: 'DODGE LAVA GEYSERS',
+    coverTitle: 'CROSSFIRE FOUNDRY',
+    coverSub: 'BRAIDED JUMPS & CRUSHERS',
+    bannerTitle: 'CROSSFIRE FOUNDRY GP',
+    mapTitle: 'FOUNDRY',
+    theme: 'foundry',
+    mechanicLabel: '⚙ CROSSFIRE JUMPS',
+    mechanicHint: 'LINE UP STRAIGHT • PICK THE SAFE PISTON SIDE',
+    allowCrestAirtime: false,
     width: 28,
-    samples: 660,
-    fogColor: 0x210607,
-    fogDensity: 0.00095,
-    abyssColor: 0x3b0900,
-    lavaGeysers: [
-      { u: 0.13, lat: -6.5, phase: 0.0 },
-      { u: 0.18, lat:  6.5, phase: 1.6 },
-      { u: 0.34, lat:  0.0, phase: 0.8 },
-      { u: 0.46, lat: -6.0, phase: 2.2 },
-      { u: 0.52, lat:  6.0, phase: 0.4 },
-      { u: 0.67, lat: -5.5, phase: 1.4 },
-      { u: 0.78, lat:  5.5, phase: 2.6 },
-      { u: 0.86, lat: -5.5, phase: 1.0 }
+    samples: 700,
+    fogColor: 0x1a0907,
+    fogDensity: 0.00085,
+    abyssColor: 0x2a0a04,
+    splits: [],
+    openDropZones: [],
+    // Track fractions below are re-derived from the trefoil layout (tests/foundry.test.js checks them).
+    // Each jump: the road is missing over the lower strand between gapStart and gapEnd; every car
+    // rides a tethered arc from takeoffU to landU.
+    crossoverJumps: [
+      { takeoffU: 0.136, landU: 0.183, height: 7.5, gapStart: 0.148, gapEnd: 0.170 },
+      { takeoffU: 0.470, landU: 0.516, height: 7.5, gapStart: 0.482, gapEnd: 0.503 },
+      { takeoffU: 0.803, landU: 0.850, height: 7.5, gapStart: 0.815, gapEnd: 0.837 }
     ],
-    splits: [
-      { start: 0.22, end: 0.31, maxGap: 5.4, extraOut: 11.5, leftElev: 3.0, rightElev: -2.0 }
+    // Crushers on the 2nd and 3rd landings: each covers one half of the road and they alternate
+    pistons: [
+      { start: 0.514, end: 0.530, side: -1, period: 3.2, offset: 0.0 },
+      { start: 0.514, end: 0.530, side: 1, period: 3.2, offset: 1.6 },
+      { start: 0.848, end: 0.864, side: 1, period: 2.8, offset: 0.4 },
+      { start: 0.848, end: 0.864, side: -1, period: 2.8, offset: 1.8 }
     ],
-    // Keep the 1.75-turn volcano spiral guardrailed so cars never get flung off the curved helix!
-    openDropZones: [
-      { start: 0.21, end: 0.32 }
+    conveyors: [
+      { start: 0.29, end: 0.335, dir: 1, strength: 6.0 },
+      { start: 0.625, end: 0.67, dir: -1, strength: 6.0 }
     ],
+    // Slag on the outside of the three lobe corners (outside is -lat on this layout)
+    slagStrips: [
+      { start: 0.021, end: 0.081, side: -1, width: 5.0 },
+      { start: 0.355, end: 0.415, side: -1, width: 5.0 },
+      { start: 0.689, end: 0.749, side: -1, width: 5.0 }
+    ],
+    flyoverShots: [
+      { kind: 'orbit', center: { x: 0, y: 30, z: 0 }, radius: 330, height: 120, sweep: 1.1 },
+      { kind: 'side', u: 0.462, side: 1 }
+    ],
+    // Trefoil knot: the road crosses itself 3 times, alternating over / under (y 22 low, 38 high)
     controlPoints: (() => {
-      const pts = [
-        new THREE.Vector3(0, 26, 120),
-        new THREE.Vector3(0, 26, -60),
-        new THREE.Vector3(50, 32, -215),
-        new THREE.Vector3(180, 42, -305),
-        new THREE.Vector3(335, 48, -275),
-        new THREE.Vector3(435, 38, -150),
-        new THREE.Vector3(410, 22, 10),
-        new THREE.Vector3(285, 18, 75),
-        new THREE.Vector3(375, 24, 215),
-        new THREE.Vector3(295, 32, 345),
-        new THREE.Vector3(125, 34, 385),
-        new THREE.Vector3(-55, 22, 365)
-      ];
-      // 1.75-Turn Rising Volcanic Magma Spiral (37m+ clearance, smooth guarded exit!)
-      for (let k = 0; k < 15; k++) {
-        const frac = k / 14;
-        const th = 0.5 * Math.PI + frac * (3.5 * Math.PI);
+      const pts = [];
+      const S = 95, A = 11, n = 30, t0 = 0.777 * Math.PI * 2;
+      for (let k = 0; k < n; k++) {
+        const t = (k / n) * Math.PI * 2 + t0;
         pts.push(new THREE.Vector3(
-          -175 + 88 * Math.cos(th),
-          16 + frac * 68,
-          225 + 88 * Math.sin(th)
+          (Math.sin(t) + 2 * Math.sin(2 * t)) * S,
+          30 - A * Math.sin(3 * t),
+          (Math.cos(t) - 2 * Math.cos(2 * t)) * S
         ));
       }
-      pts.push(
-        new THREE.Vector3(-74, 72, 310),
-        new THREE.Vector3(12, 48, 305),
-        new THREE.Vector3(10, 30, 220)
-      );
       return pts;
     })(),
     boostPads: [
-      { u: 0.05, lat: 0 },
-      { u: 0.26, lat: -13.0 },
-      { u: 0.27, lat: 13.0 },
-      { u: 0.40, lat: 0 },
-      { u: 0.59, lat: 0 },
-      { u: 0.74, lat: 3.5 },
-      { u: 0.85, lat: -3.5 },
-      { u: 0.95, lat: 0 }
+      { u: 0.115, lat: 0 },
+      { u: 0.45,  lat: 0 },
+      { u: 0.60,  lat: 4 },
+      { u: 0.785, lat: 0 },
+      { u: 0.95,  lat: -4 }
     ],
-    itemRows: [0.09, 0.26, 0.43, 0.61, 0.78, 0.93]
+    itemRows: [0.09, 0.25, 0.42, 0.56, 0.66, 0.90]
   },
   {
     id: 'speedforce',
@@ -725,7 +733,7 @@ export const COURSES = [
       { u: 0.83, lat: 0 },
       { u: 0.94, lat: 0 }
     ],
-    itemRows: [0.11, 0.30, 0.56, 0.72, 0.90]
+    itemRows: [0.11, 0.30, 0.585, 0.72, 0.90]
   },
   {
     // STORM COAST (replaced Oa Lantern Citadel; original archived in archive/retired-tracks.js)
@@ -981,9 +989,9 @@ export const COURSES = [
     // Planet-hugging Slalom Drift Bonus Zones (drifting past these apexes awards Nitro + Speed Kick!)
     driftZones: [
       { start: 0.12, end: 0.24, side: 1,  label: 'COBALT GIANT SLALOM' },
-      { start: 0.28, end: 0.39, side: -1, label: 'CRIMSON MARS SLALOM' },
-      { start: 0.58, end: 0.69, side: 1,  label: 'KRYPTON MOON SLALOM' },
-      { start: 0.74, end: 0.86, side: -1, label: 'HELIOS RING SLALOM' }
+      { start: 0.28, end: 0.39, side: 1,  label: 'CRIMSON MARS SLALOM' },
+      { start: 0.58, end: 0.69, side: -1, label: 'KRYPTON MOON SLALOM' },
+      { start: 0.74, end: 0.86, side: 1,  label: 'HELIOS RING SLALOM' }
     ],
     controlPoints: [
       new THREE.Vector3(0,    30,  160),  // 0: Asteroid Launch Straight
@@ -1013,7 +1021,7 @@ export const COURSES = [
       { u: 0.79,  lat: -5.0 },
       { u: 0.94,  lat: 0 }
     ],
-    itemRows: [0.09, 0.25, 0.41, 0.50, 0.71, 0.89]
+    itemRows: [0.095, 0.235, 0.435, 0.50, 0.695, 0.875]
   },
   {
     id: 'wormhole',
@@ -1027,6 +1035,10 @@ export const COURSES = [
     mechanicHint: 'PICK A FORK • RIDE THE HELIX',
     width: 28,
     samples: 660,
+    // These were missing, so the ground under the forks rendered pure black (the "black puddle")
+    fogColor: 0x12062a,
+    fogDensity: 0.0005,
+    abyssColor: 0x2a094f,
     // 4 Seamless Connected Track Branches (acting directly as regular track forks — zero mode switches!)
     splits: [
       { start: 0.27, end: 0.38, maxGap: 5.0, extraOut: 11.4, leftElev: 0.0, rightElev: 1.8 },
@@ -1078,79 +1090,86 @@ export const COURSES = [
     itemRows: [0.06, 0.32, 0.46, 0.53, 0.78, 0.90, 0.96]
   },
   {
-    id: 'starbattle',
+    id: 'dreadnought',
     issueNum: 16,
-    coverTitle: 'STAR-FLEET CLASH',
-    coverSub: 'LASERS & DRONES',
-    bannerTitle: 'STAR-FLEET CLASH GP',
-    mapTitle: 'STAR-FLEET',
+    coverTitle: 'DREADNOUGHT RUN',
+    coverSub: 'BLAST DOORS & ZERO-G',
+    bannerTitle: 'DREADNOUGHT RUN GP',
+    mapTitle: 'DREADNOUGHT',
     theme: 'starbattle',
-    mechanicLabel: '🚀 STAR-FLEET',
-    mechanicHint: 'DODGE LASERS • RAM DRONES',
+    mechanicLabel: '🚨 RED ALERT',
+    mechanicHint: 'BEAT THE BLAST DOORS • SINGLE FILE WHEN WALLS CLOSE',
     width: 28,
-    samples: 620,
+    samples: 640,
     fogColor: 0x0a071c,
     fogDensity: 0.00050,
     abyssColor: 0x040510,
+    // Track fractions are re-derived from the layout (tests/dreadnought.test.js checks them).
+    // The grid, start straight and first sector (control points 0-2 and the last one) are the
+    // same as Star-Fleet Clash had; features there keep their old world positions.
     splits: [
-      { start: 0.21, end: 0.34, maxGap: 6.2, extraOut: 12.5, leftElev: 4.5, rightElev: -4.0 }
+      { start: 0.235, end: 0.32, maxGap: 5.0, extraOut: 12.5, leftElev: 0, rightElev: 0 },
+      { start: 0.68, end: 0.765, maxGap: 5.0, extraOut: 12.5, leftElev: 0, rightElev: 0 }
     ],
-    openDropZones: [
-      { start: 0.20, end: 0.35 }
+    openDropZones: [],
+    dreadnought: {
+      hull: { start: 0.215, end: 0.795 },
+      hangar: { start: 0.45, end: 0.52 },
+      zeroG: { start: 0.55, end: 0.66 },
+      // Express corridor behind a blast door (with mag-rails: faster) vs an always-open service lane
+      doors: [
+        { u: 0.262, splitIdx: 0, side: -1, period: 7.0, openFor: 3.6, warnFor: 1.5, offset: 0.0, railBonus: 12 },
+        { u: 0.707, splitIdx: 1, side: 1, period: 7.5, openFor: 3.8, warnFor: 1.5, offset: 2.2, railBonus: 12 }
+      ],
+      trenchWalls: [
+        { start: 0.36, end: 0.43, period: 9.0, offset: 1.0, openFor: 4.2, warnFor: 1.2, closedFor: 2.6, closedHalf: 3.0 }
+      ]
+    },
+    // The escape: the road breaks off where the hull is blown open; every car rides the arc
+    crossoverJumps: [
+      { takeoffU: 0.80, landU: 0.846, height: 9, gapStart: 0.811, gapEnd: 0.832 }
     ],
-    // Dodgeable Active Space Interruptions #1: Telegraphed Orbital Turbolaser Strikes (single lane only!)
     orbitalStrikes: [
-      { u: 0.11, lat: -6.5, phase: 0.0, color: 0xff1744 },
-      { u: 0.16, lat:  6.5, phase: 1.8, color: 0x00e5ff },
-      { u: 0.38, lat:  0.0, phase: 0.7, color: 0xff1744 },
-      { u: 0.45, lat: -7.0, phase: 2.3, color: 0x00e5ff },
-      { u: 0.55, lat:  7.0, phase: 1.1, color: 0xff1744 },
-      { u: 0.66, lat:  0.0, phase: 2.9, color: 0xffab00 },
-      { u: 0.76, lat: -6.5, phase: 0.5, color: 0x00e5ff },
-      { u: 0.85, lat:  6.5, phase: 2.0, color: 0xff1744 },
-      { u: 0.92, lat:  0.0, phase: 1.3, color: 0x00e5ff }
+      { u: 0.133, lat: -6.5, phase: 0.0, color: 0xff1744 },
+      { u: 0.193, lat:  6.5, phase: 1.8, color: 0x00e5ff },
+      { u: 0.885, lat:  0.0, phase: 0.7, color: 0xffab00 },
+      { u: 0.925, lat: -6.5, phase: 2.3, color: 0x00e5ff }
     ],
-    // Dodgeable Active Space Interruptions #2: Gliding Cross-Track Starfighter Plasma Drones!
     battleSweeps: [
-      { u: 0.075, speed: 1.55, amp: 9.2, phase: 0.0 },
-      { u: 0.415, speed: 1.75, amp: 9.5, phase: 1.9 },
-      { u: 0.505, speed: 1.65, amp: 9.2, phase: 3.4 },
-      { u: 0.615, speed: 1.85, amp: 9.5, phase: 0.8 },
-      { u: 0.715, speed: 1.60, amp: 9.0, phase: 2.6 },
-      { u: 0.890, speed: 1.80, amp: 9.5, phase: 4.5 }
+      { u: 0.0905, speed: 1.55, amp: 9.2, phase: 0.0 },
+      { u: 0.465, speed: 1.75, amp: 9.5, phase: 1.9 },
+      { u: 0.50, speed: 1.65, amp: 9.2, phase: 3.4 },
+      { u: 0.867, speed: 1.80, amp: 9.5, phase: 4.5 }
+    ],
+    flyoverShots: [
+      { kind: 'chase', u: 0.225 },
+      { kind: 'side', u: 0.79, side: 1 }
     ],
     controlPoints: [
-      new THREE.Vector3(0,    44,  140),  // 0: Flagship Launch Deck
-      new THREE.Vector3(0,    44,  -50),  // 1: Fighter Trench Run
-      new THREE.Vector3(55,   48, -210),  // 2: Cruiser Bow Sweep
-      new THREE.Vector3(200,  54, -310),  // 3: Dreadnought Split Entry
-      new THREE.Vector3(365,  60, -285),  // 4: DREADNOUGHT TWIN BOARDING BRIDGES
-      new THREE.Vector3(465,  68, -155),  // 5: Climb to Flagship Overpass
-      new THREE.Vector3(440,  78,   10),  // 6: High Broadside Corridor
-      new THREE.Vector3(305,  84,  110),  // 7: FLAGSHIP OVERPASS UPPER (y=84 over y=14!)
-      new THREE.Vector3(135,  82,  145),  // 8: High Cruiser Crossing (y=82 over y=44!)
-      new THREE.Vector3(-60,  76,  215),  // 9: High Starfighter Flyover
-      new THREE.Vector3(-200, 42,  260),  // 10: Outer Flank Descent
-      new THREE.Vector3(-235, 16,  135),  // 11: Low Flank Sweep
-      new THREE.Vector3(-125, 14,   20),  // 12: Underpass Approach
-      new THREE.Vector3(50,   14,   15),  // 13: Low Shield-Gate Run (y=14 under y=44!)
-      new THREE.Vector3(210,  16,   75),  // 14: FLAGSHIP UNDERPASS LOWER (y=16 under y=84!)
-      new THREE.Vector3(300,  26,  210),  // 15: Underpass Exit Sweep
-      new THREE.Vector3(170,  38,  330),  // 16: Aft Dreadnought Arc
-      new THREE.Vector3(15,   44,  295)   // 17: Final Laser Gauntlet to Launch Deck
+      new THREE.Vector3(0,    44,  140),  // 0: Flagship Launch Deck (unchanged start)
+      new THREE.Vector3(0,    44,  -50),  // 1: Fighter Trench Run (unchanged)
+      new THREE.Vector3(55,   48, -210),  // 2: Cruiser Bow Sweep (unchanged)
+      new THREE.Vector3(200,  54, -310),  // 3: Boarding the Dreadnought
+      new THREE.Vector3(380,  56, -370),  // 4: Blast Door Fork #1
+      new THREE.Vector3(560,  58, -330),
+      new THREE.Vector3(660,  58, -180),  // 6: Closing Trench Walls
+      new THREE.Vector3(665,  56,    0),
+      new THREE.Vector3(610,  52,  150),  // 8: Hangar
+      new THREE.Vector3(520,  50,  260),  // 9: Zero-G Engine Bay
+      new THREE.Vector3(470,  50,  400),
+      new THREE.Vector3(380,  52,  520),  // 11: Blast Door Fork #2
+      new THREE.Vector3(240,  56,  560),  // 12: Escape through the hull breach
+      new THREE.Vector3(110,  52,  470),
+      new THREE.Vector3(15,   44,  295)   // Final run to the Launch Deck (unchanged)
     ],
     boostPads: [
-      { u: 0.04, lat: 0 },
-      { u: 0.18, lat: 0 },
-      { u: 0.27, lat: -14.0 },
-      { u: 0.28, lat:  14.0 },
-      { u: 0.43, lat: 4.5 },
-      { u: 0.58, lat: -4.5 },
-      { u: 0.74, lat: 0 },
-      { u: 0.88, lat: 0 },
-      { u: 0.96, lat: 0 }
+      { u: 0.048, lat: 0 },
+      { u: 0.2175, lat: 0 },
+      { u: 0.29, lat: 15.5 },
+      { u: 0.735, lat: -15.5 },
+      { u: 0.952, lat: 0 }
     ],
-    itemRows: [0.09, 0.27, 0.47, 0.64, 0.80, 0.94]
+    itemRows: [0.109, 0.28, 0.44, 0.60, 0.74, 0.93]
   }
 ];
 
@@ -1181,7 +1200,7 @@ export const GRAND_PRIXS = [
     difficultyLabel: 'HARD',
     aiSpeedScale: 1.11,
     aiCarTier: 1,
-    courseIndices: [3, 2, 7, 8], // Sky-Spire, Monorail Junction, Updraft Canyon, Apokolips Forge
+    courseIndices: [3, 2, 7, 8], // Sky-Spire, Monorail Junction, Updraft Canyon, Crossfire Foundry
     unlocksGp: 2,
     unlocksCarTier: 2,
     unlockText: 'UNLOCKED: COSMIC CUP + LEAGUE 3 CARS!',
@@ -1221,7 +1240,7 @@ export const GRAND_PRIXS = [
     difficultyLabel: 'COSMIC',
     aiSpeedScale: 1.27,
     aiCarTier: 3,
-    courseIndices: [12, 13, 14, 15], // Event Horizon, Asteroid Slalom, Wormhole Corkscrew, Star-Fleet Clash
+    courseIndices: [12, 13, 14, 15], // Event Horizon, Asteroid Slalom, Wormhole Corkscrew, Dreadnought Run
     unlocksGp: null,
     unlocksCarTier: 4,
     unlockText: 'ALL 4 CUPS WON! WIN A RACE WITH EVERY CAR FOR HYPERION PRIME',

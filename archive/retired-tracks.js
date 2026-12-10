@@ -11,6 +11,8 @@
 // Original slots:  #03 phantom (Titan Cup)   #07 atlantis (Justice Cup)   #08 themyscira (Titan Cup)
 //                  #11 oa (Cosmic Cup)       #12 watchtower (Cosmic Cup)  #13 blackhole (Infinity Cup)
 //                  #15 wormhole (Infinity Cup)   #05 space / Galactic Warpway (Cosmic Cup, 2026-12: replaced by Maelstrom)
+//                  #09 apokolips / Apokolips Forge (Titan Cup, 2026-12: replaced by Crossfire Foundry)
+//                  #16 starbattle / Star-Fleet Clash (Infinity Cup, 2026-12: replaced by Dreadnought Run)
 // Why retired (see play-test notes): watchtower had a glide-pad respawn loop (73 AI falls in
 // 150s); oa's slalom gates / hard-light zones were decoration only; wormhole & blackhole were
 // generic space tracks; atlantis, themyscira & phantom were replaced by request.
@@ -581,5 +583,156 @@ export const RETIRED_COURSES = [
       { u: 0.96,  lat: 0 }
     ],
     itemRows: [0.15, 0.31, 0.41, 0.57, 0.68, 0.82, 0.91]
+  },
+  {
+    id: 'apokolips',
+    issueNum: 9,
+    coverTitle: 'APOKOLIPS FORGE',
+    coverSub: 'LAVA SPIRAL & GEYSERS',
+    bannerTitle: 'APOKOLIPS FORGE GP',
+    mapTitle: 'APOKOLIPS',
+    theme: 'apokolips',
+    mechanicLabel: '🌋 LAVA GEYSERS',
+    mechanicHint: 'DODGE LAVA GEYSERS',
+    width: 28,
+    samples: 660,
+    fogColor: 0x210607,
+    fogDensity: 0.00095,
+    abyssColor: 0x3b0900,
+    lavaGeysers: [
+      { u: 0.13, lat: -6.5, phase: 0.0 },
+      { u: 0.18, lat:  6.5, phase: 1.6 },
+      { u: 0.34, lat:  0.0, phase: 0.8 },
+      { u: 0.46, lat: -6.0, phase: 2.2 },
+      { u: 0.52, lat:  6.0, phase: 0.4 },
+      { u: 0.67, lat: -5.5, phase: 1.4 },
+      { u: 0.78, lat:  5.5, phase: 2.6 },
+      { u: 0.86, lat: -5.5, phase: 1.0 }
+    ],
+    splits: [
+      { start: 0.22, end: 0.31, maxGap: 5.4, extraOut: 11.5, leftElev: 3.0, rightElev: -2.0 }
+    ],
+    // Keep the 1.75-turn volcano spiral guardrailed so cars never get flung off the curved helix!
+    openDropZones: [
+      { start: 0.21, end: 0.32 }
+    ],
+    controlPoints: (() => {
+      const pts = [
+        new THREE.Vector3(0, 26, 120),
+        new THREE.Vector3(0, 26, -60),
+        new THREE.Vector3(50, 32, -215),
+        new THREE.Vector3(180, 42, -305),
+        new THREE.Vector3(335, 48, -275),
+        new THREE.Vector3(435, 38, -150),
+        new THREE.Vector3(410, 22, 10),
+        new THREE.Vector3(285, 18, 75),
+        new THREE.Vector3(375, 24, 215),
+        new THREE.Vector3(295, 32, 345),
+        new THREE.Vector3(125, 34, 385),
+        new THREE.Vector3(-55, 22, 365)
+      ];
+      // 1.75-Turn Rising Volcanic Magma Spiral (37m+ clearance, smooth guarded exit!)
+      for (let k = 0; k < 15; k++) {
+        const frac = k / 14;
+        const th = 0.5 * Math.PI + frac * (3.5 * Math.PI);
+        pts.push(new THREE.Vector3(
+          -175 + 88 * Math.cos(th),
+          16 + frac * 68,
+          225 + 88 * Math.sin(th)
+        ));
+      }
+      pts.push(
+        new THREE.Vector3(-74, 72, 310),
+        new THREE.Vector3(12, 48, 305),
+        new THREE.Vector3(10, 30, 220)
+      );
+      return pts;
+    })(),
+    boostPads: [
+      { u: 0.05, lat: 0 },
+      { u: 0.26, lat: -13.0 },
+      { u: 0.27, lat: 13.0 },
+      { u: 0.40, lat: 0 },
+      { u: 0.59, lat: 0 },
+      { u: 0.74, lat: 3.5 },
+      { u: 0.85, lat: -3.5 },
+      { u: 0.95, lat: 0 }
+    ],
+    itemRows: [0.09, 0.26, 0.43, 0.61, 0.78, 0.93]
+  },
+  {
+    id: 'starbattle',
+    issueNum: 16,
+    coverTitle: 'STAR-FLEET CLASH',
+    coverSub: 'LASERS & DRONES',
+    bannerTitle: 'STAR-FLEET CLASH GP',
+    mapTitle: 'STAR-FLEET',
+    theme: 'starbattle',
+    mechanicLabel: '🚀 STAR-FLEET',
+    mechanicHint: 'DODGE LASERS • RAM DRONES',
+    width: 28,
+    samples: 620,
+    fogColor: 0x0a071c,
+    fogDensity: 0.00050,
+    abyssColor: 0x040510,
+    splits: [
+      { start: 0.21, end: 0.34, maxGap: 6.2, extraOut: 12.5, leftElev: 4.5, rightElev: -4.0 }
+    ],
+    openDropZones: [
+      { start: 0.20, end: 0.35 }
+    ],
+    // Dodgeable Active Space Interruptions #1: Telegraphed Orbital Turbolaser Strikes (single lane only!)
+    orbitalStrikes: [
+      { u: 0.11, lat: -6.5, phase: 0.0, color: 0xff1744 },
+      { u: 0.16, lat:  6.5, phase: 1.8, color: 0x00e5ff },
+      { u: 0.38, lat:  0.0, phase: 0.7, color: 0xff1744 },
+      { u: 0.45, lat: -7.0, phase: 2.3, color: 0x00e5ff },
+      { u: 0.55, lat:  7.0, phase: 1.1, color: 0xff1744 },
+      { u: 0.66, lat:  0.0, phase: 2.9, color: 0xffab00 },
+      { u: 0.76, lat: -6.5, phase: 0.5, color: 0x00e5ff },
+      { u: 0.85, lat:  6.5, phase: 2.0, color: 0xff1744 },
+      { u: 0.92, lat:  0.0, phase: 1.3, color: 0x00e5ff }
+    ],
+    // Dodgeable Active Space Interruptions #2: Gliding Cross-Track Starfighter Plasma Drones!
+    battleSweeps: [
+      { u: 0.075, speed: 1.55, amp: 9.2, phase: 0.0 },
+      { u: 0.415, speed: 1.75, amp: 9.5, phase: 1.9 },
+      { u: 0.505, speed: 1.65, amp: 9.2, phase: 3.4 },
+      { u: 0.615, speed: 1.85, amp: 9.5, phase: 0.8 },
+      { u: 0.715, speed: 1.60, amp: 9.0, phase: 2.6 },
+      { u: 0.890, speed: 1.80, amp: 9.5, phase: 4.5 }
+    ],
+    controlPoints: [
+      new THREE.Vector3(0,    44,  140),  // 0: Flagship Launch Deck
+      new THREE.Vector3(0,    44,  -50),  // 1: Fighter Trench Run
+      new THREE.Vector3(55,   48, -210),  // 2: Cruiser Bow Sweep
+      new THREE.Vector3(200,  54, -310),  // 3: Dreadnought Split Entry
+      new THREE.Vector3(365,  60, -285),  // 4: DREADNOUGHT TWIN BOARDING BRIDGES
+      new THREE.Vector3(465,  68, -155),  // 5: Climb to Flagship Overpass
+      new THREE.Vector3(440,  78,   10),  // 6: High Broadside Corridor
+      new THREE.Vector3(305,  84,  110),  // 7: FLAGSHIP OVERPASS UPPER (y=84 over y=14!)
+      new THREE.Vector3(135,  82,  145),  // 8: High Cruiser Crossing (y=82 over y=44!)
+      new THREE.Vector3(-60,  76,  215),  // 9: High Starfighter Flyover
+      new THREE.Vector3(-200, 42,  260),  // 10: Outer Flank Descent
+      new THREE.Vector3(-235, 16,  135),  // 11: Low Flank Sweep
+      new THREE.Vector3(-125, 14,   20),  // 12: Underpass Approach
+      new THREE.Vector3(50,   14,   15),  // 13: Low Shield-Gate Run (y=14 under y=44!)
+      new THREE.Vector3(210,  16,   75),  // 14: FLAGSHIP UNDERPASS LOWER (y=16 under y=84!)
+      new THREE.Vector3(300,  26,  210),  // 15: Underpass Exit Sweep
+      new THREE.Vector3(170,  38,  330),  // 16: Aft Dreadnought Arc
+      new THREE.Vector3(15,   44,  295)   // 17: Final Laser Gauntlet to Launch Deck
+    ],
+    boostPads: [
+      { u: 0.04, lat: 0 },
+      { u: 0.18, lat: 0 },
+      { u: 0.27, lat: -14.0 },
+      { u: 0.28, lat:  14.0 },
+      { u: 0.43, lat: 4.5 },
+      { u: 0.58, lat: -4.5 },
+      { u: 0.74, lat: 0 },
+      { u: 0.88, lat: 0 },
+      { u: 0.96, lat: 0 }
+    ],
+    itemRows: [0.09, 0.27, 0.47, 0.64, 0.80, 0.94]
   },
 ];

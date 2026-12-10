@@ -299,7 +299,7 @@ export function applyRemoteRacerSnapshot(r, rawSnap, dt) {
       _tmpRollQ.setFromAxisAngle(_AXIS_X, -r.airPitch);
       r.visual.root.quaternion.multiply(_tmpRollQ);
     }
-    if (r.visual.gliderWings) r.visual.gliderWings.visible = (r.airLift || 0) > 0.5 || (r.glideTimer || 0) > 0;
+    if (r.visual.gliderWings) r.visual.gliderWings.visible = ((r.airLift || 0) > 0.5 && !state.currentCourse?.crossoverJumps) || (r.glideTimer || 0) > 0;
   }
 }
 

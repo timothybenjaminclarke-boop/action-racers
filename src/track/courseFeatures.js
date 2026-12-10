@@ -21,6 +21,9 @@ import {
 import { buildDrawbridge } from './drawbridge.js';
 import { buildThermals } from './thermals.js';
 import { buildMaelstrom } from './maelstrom.js';
+import { buildFoundry } from './foundry.js';
+import { buildDreadnought } from './dreadnought.js';
+import { buildRooftops } from './rooftops.js';
 import { buildMonorail } from './monorail.js';
 import { buildStorm } from './storm.js';
 import { buildBlackHoleVisual } from './blackHole.js';
@@ -560,7 +563,7 @@ export function buildCourseFeatures(course) {
     course.solarBeams.forEach((sb) => {
       const f = sampleTrack(sb.u);
       const g = new THREE.Group();
-      g.position.copy(f.pos).addScaledVector(f.up, 0.2);
+      g.position.copy(f.pos).addScaledVector(f.right, sb.center || 0).addScaledVector(f.up, 0.2 + (sb.elev || 0));
       g.quaternion.copy(makeTrackQuaternion(f));
 
       const pool = new THREE.Mesh(new THREE.CircleGeometry(4.4, 24), poolMat);
@@ -579,7 +582,9 @@ export function buildCourseFeatures(course) {
         speed: sb.speed || 1.15,
         amp: sb.amp || 8.8,
         phase: sb.phase || 0,
-        lat: 0,
+        center: sb.center || 0,
+        elev: sb.elev || 0,
+        lat: sb.center || 0,
         frame: f,
         group: g
       });
@@ -957,5 +962,14 @@ course.hydroTunnels.forEach((tun) => {
 
   // 13. MAELSTROM WHIRLPOOL (funnel, drain lip, high line, debris, arches)
   buildMaelstrom(course);
+
+  // 14. CROSSFIRE FOUNDRY JUMPS, PISTONS, CONVEYORS, SLAG, MOLTEN RIVERS
+  buildFoundry(course);
+
+  // 15. DREADNOUGHT RUN HULL, BLAST DOORS, TRENCH WALLS, HANGAR, ENGINE BAY
+  buildDreadnought(course);
+
+  // 16. METROPOLIS ROOFTOPS BUILDINGS, GRIND CABLE, BILLBOARDS, HELICOPTER
+  buildRooftops(course);
 }
 

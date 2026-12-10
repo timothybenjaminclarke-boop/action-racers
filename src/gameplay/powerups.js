@@ -224,15 +224,17 @@ export function spinOutRacer(victim, bubbleWord = 'KRAK-OOM!', duration = 1.95) 
   }
 }
 
-export function spawnKryptoniteTrap(dropper) {
+// Where a mine lands: on the road a little behind the dropper, on the dropper's lane
+function computeTrapSpot(dropper, backMetres = null) {
   const dDir = dropper.dir || 1;
+  const backFrac = backMetres !== null ? backMetres / Math.max(400, state.TRACK_LENGTH || 2400) : 0.0065;
   const isSeg = Boolean(state.currentCourse && state.currentCourse.segments && state.currentCourse.segments.length > 1);
   const numSegs = isSeg ? state.currentCourse.segments.length : 1;
-  let backU = ((dropper.u - 0.0065 * dDir) % 1 + 1) % 1;
+  let backU = ((dropper.u - backFrac * dDir) % 1 + 1) % 1;
   let segIdx = -1;
   if (isSeg) {
     segIdx = Math.floor((((dropper.u % 1) + 1) % 1) * numSegs) % numSegs;
-    backU = THREE.MathUtils.clamp(dropper.u - 0.0065 * dDir, segIdx / numSegs + 0.004, (segIdx + 1) / numSegs - 0.004);
+    backU = THREE.MathUtils.clamp(dropper.u - backFrac * dDir, segIdx / numSegs + 0.004, (segIdx + 1) / numSegs - 0.004);
   }
   const bf = sampleTrack(backU);
   const bInfo = getRoadDeckInfo(backU);
@@ -250,10 +252,29 @@ export function spawnKryptoniteTrap(dropper) {
   const pos = bf.pos.clone()
     .addScaledVector(bf.right, trapLat)
     .addScaledVector(bf.up, 0.06 + bElev);
+  return { u: backU, segIdx, lat: trapLat, pos, quat: makeTrackQuaternion(bf), up: bf.up.clone() };
+}
 
+const TRAP_FORM_TIME = 0.55;
+const TRAP_DROP_TIME = 0.36;
+const _trapV = new THREE.Vector3();
+const _trapV2 = new THREE.Vector3();
+
+/** Mine's spot on the dropper's back bumper while it forms. */
+function trapRearAnchor(dropper, out) {
+  const dims = dropper.collisionDims || { halfLen: 3.25 };
+  const q = dropper.visual?.root?.quaternion;
+  _trapV.set(0, 0, -1);
+  if (q) _trapV.applyQuaternion(q);
+  _trapV2.set(0, 1, 0);
+  if (q) _trapV2.applyQuaternion(q);
+  return out.copy(dropper.worldPos).addScaledVector(_trapV, dims.halfLen + 2.7).addScaledVector(_trapV2, 1.1);
+}
+
+export function spawnKryptoniteTrap(dropper) {
   const group = new THREE.Group();
-  group.position.copy(pos);
-  group.quaternion.copy(makeTrackQuaternion(bf));
+  trapRearAnchor(dropper, group.position);
+  if (dropper.visual?.root) group.quaternion.copy(dropper.visual.root.quaternion);
 
   const crystalPivot = new THREE.Group();
   group.add(crystalPivot);
@@ -283,6 +304,7 @@ export function spawnKryptoniteTrap(dropper) {
   );
   dangerRing.rotation.x = Math.PI / 2;
   dangerRing.position.y = 0.16;
+  dangerRing.visible = false; // only once it has landed
   group.add(dangerRing);
 
   // Cap active traps so rapid drops cannot accumulate unbounded meshes
@@ -296,36 +318,50 @@ export function spawnKryptoniteTrap(dropper) {
 
   scene.add(group);
   state.activeTraps.push({
-    u: backU,
-    segIdx,
-    lat: trapLat,
-    up: bf.up.clone(),
+    // Not on the road yet: u/lat are set when it drops (NaN keeps AI avoidance and hits away)
+    u: NaN,
+    segIdx: -1,
+    lat: NaN,
+    up: worldUp.clone(),
     mesh: group,
     crystalPivot,
     ring: dangerRing,
+    crystalMat,
+    owner: dropper,
     ownerId: dropper.id,
-    armTimer: 0.45,
+    phase: 'forming',
+    phaseT: 0,
+    armTimer: 0.3,
     life: 32,
     age: 0,
     crystalBaseY: crystalPivot ? crystalPivot.position.y : 0,
   });
-  group.scale.setScalar(0.001);
+  crystalPivot.scale.setScalar(0.001);
 }
 
 // Expanded 1.35s Sustained Tracking Heat Vision Laser Beam!
 export function spawnLaserBeamFX(attacker, target, fallbackEndPos) {
-  const geo = new THREE.CylinderGeometry(0.32, 0.44, 1, 8);
-  geo.rotateX(Math.PI / 2);
-  const beam = new THREE.Mesh(
-    geo,
-    new THREE.MeshBasicMaterial({ color: PALETTE.crimson, transparent: true, opacity: 0.95 })
-  );
-  const core = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.14, 0.2, 1, 6).rotateX(Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: PALETTE.yellow, transparent: true, opacity: 0.98 })
-  );
-  beam.add(core);
+  // Twin eye-beams (a red sheath around a hot yellow core each), moved as one group
+  const beam = new THREE.Group();
+  const sheathMat = new THREE.MeshBasicMaterial({ color: PALETTE.crimson, transparent: true, opacity: 0.95 });
+  const coreMat = new THREE.MeshBasicMaterial({ color: PALETTE.yellow, transparent: true, opacity: 0.98 });
+  for (const x of [-0.42, 0.42]) {
+    const sheath = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 1, 8).rotateX(Math.PI / 2), sheathMat);
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 1, 6).rotateX(Math.PI / 2), coreMat);
+    sheath.position.x = x;
+    core.position.x = x;
+    beam.add(sheath, core);
+  }
+  beam.material = sheathMat; // the update loop fades this
   scene.add(beam);
+  // Charge flash at the eyes just before the beams fire
+  const flash = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 12, 8),
+    new THREE.MeshBasicMaterial({ color: 0xfff59d, transparent: true, opacity: 0.9, depthWrite: false })
+  );
+  flash.position.copy(attacker.worldPos);
+  scene.add(flash);
+  state.activePowerFX.push({ mesh: flash, owner: attacker, kind: 'chargeFlash', age: 0, life: 0.22 });
 
   // Scorching impact halo sphere on target
   const impactOrb = new THREE.Mesh(
@@ -384,6 +420,46 @@ export function spawnFrostConeFX(owner) {
   state.activePowerFX.push({ mesh: cone, owner, kind: 'trackingCone', age: 0, life: 1.5 });
 }
 
+const _fxV = new THREE.Vector3();
+const _fxV2 = new THREE.Vector3();
+
+export function spawnStarburstFX(owner) {
+  const g = new THREE.Group();
+  for (let k = 0; k < 12; k++) {
+    const ray = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.7, k % 2 ? 4.2 : 6.5).rotateX(-Math.PI / 2).translate(0, 0, k % 2 ? 4.4 : 5.6),
+      new THREE.MeshBasicMaterial({ color: k % 2 ? 0xffd54f : 0xfff59d, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
+    );
+    ray.rotation.y = (k / 12) * Math.PI * 2;
+    g.add(ray);
+  }
+  g.position.copy(owner.worldPos);
+  scene.add(g);
+  state.activePowerFX.push({ mesh: g, owner, kind: 'starburst', age: 0, life: 0.75 });
+}
+
+export function spawnDomeFX(owner, radius = 32, color = PALETTE.cyan) {
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 28, 16, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
+  );
+  dome.position.copy(owner.worldPos);
+  scene.add(dome);
+  state.activePowerFX.push({ mesh: dome, owner, kind: 'dome', radius, age: 0, life: 0.7 });
+}
+
+function spawnGhostFX(r) {
+  const dims = r.collisionDims || { halfW: 1.7, halfLen: 3.2 };
+  const ghost = new THREE.Mesh(
+    new THREE.BoxGeometry(dims.halfW * 1.8, 1.4, dims.halfLen * 1.9),
+    new THREE.MeshBasicMaterial({ color: 0xff00a8, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending })
+  );
+  ghost.position.copy(r.worldPos).add(_fxV.set(0, 0.9, 0));
+  if (r.visual?.root) ghost.quaternion.copy(r.visual.root.quaternion);
+  scene.add(ghost);
+  state.activePowerFX.push({ mesh: ghost, kind: 'ghost', age: 0, life: 0.35 });
+}
+
 // New: 3D Flaming Comic Meteor falling from sky onto target's path!
 export function spawnMeteorFX(targetRacer, delaySec, offsetU, attacker = null) {
   const group = new THREE.Group();
@@ -426,13 +502,13 @@ export function spawnMeteorFX(targetRacer, delaySec, offsetU, attacker = null) {
 }
 
 // New: Super Magnet Electromagnetic Arc Tether between caster and drained rival!
+const MAGNET_SEGS = 10;
 export function spawnMagnetArcFX(owner, target) {
-  const geo = new THREE.CylinderGeometry(0.18, 0.18, 1, 6);
-  geo.rotateX(Math.PI / 2);
-  const arc = new THREE.Mesh(
-    geo,
-    new THREE.MeshBasicMaterial({ color: PALETTE.cyan, transparent: true, opacity: 0.92 })
-  );
+  // A jagged lightning arc: short segments re-jittered every frame
+  const arc = new THREE.Group();
+  arc.material = new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.95 });
+  const segGeo = new THREE.CylinderGeometry(0.12, 0.12, 1, 5).rotateX(Math.PI / 2);
+  for (let k = 0; k < MAGNET_SEGS; k++) arc.add(new THREE.Mesh(segGeo, arc.material));
   scene.add(arc);
   state.activePowerFX.push({
     mesh: arc,
@@ -494,6 +570,7 @@ export function activatePowerup(r, fromRemote = false) {
     spawnShockwaveFX(r, PALETTE.cyan, 0);
     spawnShockwaveFX(r, PALETTE.yellow, 0.24);
     if (rank >= 2) spawnShockwaveFX(r, PALETTE.crimson, 0.48);
+    spawnDomeFX(r, 32, PALETTE.cyan);
     if (isLocalHumanRacer(r)) {
       sound.playShockwave();
       addCameraShake(r, 0.5);
@@ -542,6 +619,7 @@ export function activatePowerup(r, fromRemote = false) {
     r.miniTurboTimer = Math.max(r.miniTurboTimer, dur);
     if (rank >= 3) r.shieldTimer = Math.max(r.shieldTimer, 2.0);
     startLaunch(r, spd * tierScale);
+    spawnStarburstFX(r);
     spawnShockwaveFX(r, PALETTE.yellow, 0);
     if (rank >= 2) spawnShockwaveFX(r, PALETTE.yellow, 0.35);
     if (isLocalHumanRacer(r)) {
@@ -881,22 +959,95 @@ export function updatePowerupWorld(dt, time) {
     }
   }
 
+  // Phantom Warp: leave a trail of fading magenta afterimages
+  for (const pr of state.racers) {
+    if ((pr.phantomTimer || 0) > 0) {
+      pr.ghostTimer = (pr.ghostTimer || 0) - dt;
+      if (pr.ghostTimer <= 0) {
+        pr.ghostTimer = 0.07;
+        spawnGhostFX(pr);
+      }
+    }
+  }
+
   // Update dropped Kryptonite Mines (spin local crystalPivot so road quaternion NEVER corrupts on upside-down/banked tracks!)
   for (let i = state.activeTraps.length - 1; i >= 0; i--) {
     const trap = state.activeTraps[i];
-    trap.life -= dt;
     trap.age = (trap.age || 0) + dt;
+    if (trap.phase === 'forming') {
+      // 1) The crystal grows on the dropper's back bumper, sparkles streaming in to it
+      trap.phaseT += dt;
+      const k = Math.min(1, trap.phaseT / TRAP_FORM_TIME);
+      const owner = trap.owner;
+      if (owner?.worldPos) {
+        trapRearAnchor(owner, trap.mesh.position);
+        if (owner.visual?.root) trap.mesh.quaternion.copy(owner.visual.root.quaternion);
+      }
+      trap.crystalPivot.scale.setScalar(Math.max(0.001, easeOutBack(k) * 0.55));
+      trap.crystalPivot.rotation.y += dt * 6;
+      trap.crystalMat.emissiveIntensity = 0.65 + Math.sin(trap.age * 30) * 0.35;
+      if (Math.random() < 0.7) {
+        _trapV.set((Math.random() - 0.5), Math.random() * 0.6, (Math.random() - 0.5)).normalize().multiplyScalar(3.2);
+        _trapV2.copy(trap.mesh.position).add(_trapV);
+        spawnKirbyParticle(_trapV2, _trapV.clone().multiplyScalar(-4.5), 'krackle');
+      }
+      if (k >= 1 || !owner || owner.recoveryState !== 'none') {
+        // 2) Break off and drop to the road behind the car
+        // Land right below where it breaks off (just behind the bumper)
+        const dims = owner?.collisionDims || { halfLen: 3.25 };
+        const spot = computeTrapSpot(owner || { u: 0, lat: 0, dir: 1 }, dims.halfLen + 3.2);
+        trap.u = spot.u;
+        trap.segIdx = spot.segIdx;
+        trap.lat = spot.lat;
+        trap.up = spot.up;
+        trap.dropFrom = trap.mesh.position.clone();
+        trap.dropFromQuat = trap.mesh.quaternion.clone();
+        trap.dropTo = spot.pos;
+        trap.dropToQuat = spot.quat;
+        trap.phase = 'dropping';
+        trap.phaseT = 0;
+      }
+      continue;
+    }
+    if (trap.phase === 'dropping') {
+      trap.phaseT += dt;
+      const k = Math.min(1, trap.phaseT / TRAP_DROP_TIME);
+      const fall = k * k; // accelerates down
+      trap.mesh.position.lerpVectors(trap.dropFrom, trap.dropTo, fall).addScaledVector(trap.up, Math.sin(k * Math.PI) * 1.1);
+      trap.mesh.quaternion.slerpQuaternions(trap.dropFromQuat, trap.dropToQuat, easeOutCubic(k));
+      trap.crystalPivot.scale.setScalar(0.55 + 0.45 * easeOutCubic(k));
+      trap.crystalPivot.rotation.y += dt * 9;
+      if (k >= 1) {
+        // Slam: burst + ring ping, then it settles and arms
+        trap.phase = 'armed';
+        trap.landT = 0;
+        trap.ring.visible = true;
+        for (let q = 0; q < 12; q++) {
+          const a = (q / 12) * Math.PI * 2;
+          const v = new THREE.Vector3(Math.cos(a) * 9, 0, Math.sin(a) * 9).addScaledVector(trap.up, 3 + Math.random() * 3);
+          spawnKirbyParticle(trap.mesh.position.clone().addScaledVector(trap.up, 0.4), v, q % 3 ? 'krackle' : 'smoke');
+        }
+        if (trap.owner && isLocalHumanRacer(trap.owner)) sound.playTone(196, 0.12, 'triangle', 0.1);
+      }
+      continue;
+    }
+    trap.life -= dt;
     if (trap.armTimer > 0) trap.armTimer -= dt;
-    // Drop in: lands from above with a bounce, then settles; shrinks away when it expires
-    const dropT = Math.min(1, trap.age / 0.4);
-    const appear = easeOutBack(dropT);
+    trap.landT = (trap.landT || 0) + dt;
+    // Landed: a squash-and-settle on impact; shrinks away when it expires
+    const settle = trap.landT < 0.3 ? 1 + Math.sin((trap.landT / 0.3) * Math.PI) * 0.18 : 1;
     const expire = trap.life < 0.35 ? Math.max(0, trap.life / 0.35) : 1;
-    trap.mesh.scale.setScalar(Math.max(0.001, appear * expire));
+    trap.mesh.scale.set(expire, Math.max(0.001, expire / settle), expire);
     if (trap.crystalPivot) {
       trap.crystalPivot.rotation.y += dt * 1.8;
-      trap.crystalPivot.position.y = trap.crystalBaseY + (1 - easeOutCubic(dropT)) * 3.2;
+      trap.crystalPivot.position.y = trap.crystalBaseY;
     }
-    if (trap.ring) {
+    if (trap.landT < 0.45) {
+      const ping = 1 + (trap.landT / 0.45) * 1.6;
+      trap.ring.scale.set(ping, ping, 1);
+      trap.ring.material.opacity = 1;
+    }
+    if (trap.ring && trap.landT >= 0.45) {
       const pulse = 1 + Math.sin(time * 8) * 0.14;
       trap.ring.scale.set(pulse, pulse, 1);
     }
@@ -989,6 +1140,11 @@ export function updatePowerupWorld(dt, time) {
       const pulse = thin * (0.85 + Math.sin(time * 42) * 0.25);
       fx.mesh.scale.set(pulse, pulse, dist);
       fx.mesh.material.opacity = Math.min(1, (1 - t) * 1.4);
+      // Scorch embers spray off the impact point while the beam is on target
+      if (reach > 0.95 && t < 0.75 && Math.random() < 0.8) {
+        _fxV.set((Math.random() - 0.5) * 10, 3 + Math.random() * 6, (Math.random() - 0.5) * 10);
+        spawnKirbyParticle(endPos, _fxV, Math.random() < 0.5 ? 'yellow' : 'crimson');
+      }
       if (fx.extraMesh) {
         fx.extraMesh.visible = reach > 0.95; // impact flare only once the beam arrives
         fx.extraMesh.position.copy(endPos);
@@ -1003,9 +1159,48 @@ export function updatePowerupWorld(dt, time) {
       fx.mesh.position.copy(fx.owner.worldPos).addScaledVector(f.up, 1.25);
       fx.mesh.lookAt(fx.mesh.position.clone().addScaledVector(carForward, 24));
       fx.mesh.rotateZ(fx.age * 4.5);
+      if (t < 0.85) {
+        for (let k = 0; k < 3; k++) {
+          _fxV.copy(carForward).multiplyScalar(34 + Math.random() * 14)
+            .add(_fxV2.set((Math.random() - 0.5) * 9, (Math.random() - 0.3) * 5, (Math.random() - 0.5) * 9));
+          spawnKirbyParticle(fx.mesh.position, _fxV, 'krackle');
+        }
+      }
       const s = 0.85 + Math.sin(t * Math.PI) * 0.45;
       fx.mesh.scale.set(s, s, 1);
       fx.mesh.material.opacity = Math.sin(t * Math.PI) * 0.56;
+    } else if (fx.kind === 'chargeFlash') {
+      if (fx.owner) {
+        const ff = sampleDirectedTrack(fx.owner.u, fx.owner.dir || 1);
+        fx.mesh.position.copy(fx.owner.worldPos).addScaledVector(ff.up, 1.5).addScaledVector(ff.tan, 1.6);
+      }
+      const k = Math.sin(t * Math.PI);
+      fx.mesh.scale.setScalar(0.4 + k * 1.4);
+      fx.mesh.material.opacity = k * 0.95;
+    } else if (fx.kind === 'starburst') {
+      // Solar Surge: a ring of sun rays that flares out and spins
+      if (fx.owner) {
+        const ff = sampleDirectedTrack(fx.owner.u, fx.owner.dir || 1);
+        fx.mesh.position.copy(fx.owner.worldPos).addScaledVector(ff.up, 1.2);
+        fx.mesh.quaternion.copy(makeTrackQuaternion(ff));
+      }
+      fx.mesh.rotation.y += dt * 2.5;
+      const grow = 0.6 + easeOutCubic(t) * 2.4;
+      fx.mesh.scale.set(grow, 1, grow);
+      fx.mesh.children.forEach((c) => { c.material.opacity = (1 - t) * 0.9; });
+      if (fx.owner && Math.random() < 0.7) {
+        spawnKirbyParticle(fx.owner.worldPos, _fxV.set((Math.random() - 0.5) * 4, 2 + Math.random() * 3, (Math.random() - 0.5) * 4), 'yellow');
+      }
+    } else if (fx.kind === 'dome') {
+      // Sonic Shield: a sound-wave dome expanding out to the knock-out radius
+      if (fx.owner) fx.mesh.position.copy(fx.owner.worldPos);
+      const rad = 2 + easeOutCubic(t) * (fx.radius || 32);
+      fx.mesh.scale.setScalar(rad);
+      fx.mesh.material.opacity = (1 - t) * 0.32;
+    } else if (fx.kind === 'ghost') {
+      // Phantom Warp afterimage: stays where it was left and fades
+      fx.mesh.material.opacity = (1 - t) * 0.45;
+      fx.mesh.scale.setScalar(1 + t * 0.15);
     } else if (fx.kind === 'magnetArc') {
       const fA = sampleDirectedTrack(fx.attacker.u, fx.attacker.dir || 1);
       const fB = sampleDirectedTrack(fx.target.u, fx.target.dir || 1);
@@ -1014,12 +1209,30 @@ export function updatePowerupWorld(dt, time) {
       const dist = a.distanceTo(b);
       fx.mesh.visible = dist < 72;
       if (fx.mesh.visible) {
-        fx.mesh.position.copy(a).lerp(b, 0.5);
-        fx.mesh.lookAt(b);
-        const thick = 0.7 + Math.sin(time * 50) * 0.45;
-        fx.mesh.scale.set(thick, thick, dist);
-        // Fade in quickly, fade out smoothly
-        fx.mesh.material.opacity = Math.min(1, t / 0.12) * (1 - t * t) * 0.9;
+        // Re-jitter the bolt each frame (ends pinned), bowed up a little like a magnetic field line
+        const pts = [];
+        for (let k = 0; k <= MAGNET_SEGS; k++) {
+          const q = k / MAGNET_SEGS;
+          const p = a.clone().lerp(b, q).addScaledVector(fA.up, Math.sin(q * Math.PI) * dist * 0.12);
+          if (k > 0 && k < MAGNET_SEGS) p.add(_fxV.set((Math.random() - 0.5) * 1.6, (Math.random() - 0.5) * 1.6, (Math.random() - 0.5) * 1.6));
+          pts.push(p);
+        }
+        fx.mesh.children.forEach((seg, k) => {
+          const p0 = pts[k];
+          const p1 = pts[k + 1];
+          seg.position.copy(p0).lerp(p1, 0.5);
+          seg.lookAt(p1);
+          const th = 0.8 + Math.random() * 0.8;
+          seg.scale.set(th, th, Math.max(0.1, p0.distanceTo(p1)));
+        });
+        fx.mesh.position.set(0, 0, 0);
+        fx.mesh.quaternion.identity();
+        fx.mesh.material.opacity = Math.min(1, t / 0.12) * (1 - t * t) * 0.95;
+        // Speed sparks pulled from the rival back to the caster
+        if (Math.random() < 0.6) {
+          _fxV.copy(a).sub(b).multiplyScalar(1.6);
+          spawnKirbyParticle(b, _fxV, 'yellow');
+        }
       }
     } else if (fx.kind === 'meteor') {
       // Homing meteor descends along target's local tf.up (never flies through the solid road deck upside-down!)
@@ -1043,6 +1256,7 @@ export function updatePowerupWorld(dt, time) {
         if (Math.random() < 0.65) {
           spawnKirbyParticle(fx.mesh.position.clone(), tf.up.clone().multiplyScalar(6), 'crimson');
         }
+        if (Math.random() < 0.5) spawnKirbyParticle(fx.mesh.position.clone(), tf.up.clone().multiplyScalar(3), 'smoke');
       } else {
         if (!fx.impacted) {
           fx.impacted = true;

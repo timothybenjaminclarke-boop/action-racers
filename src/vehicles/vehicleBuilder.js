@@ -1179,6 +1179,7 @@ export function applyCarLivery(racer, scheme, isPlayerLabel = false) {
   racer.livery = { ...scheme.livery };
   racer.mapColor = scheme.mapColor;
   racer.stats = { ...scheme.stats };
+  racer.driveClass = scheme.driveClass || 'allround';
 
   // Skip expensive GPU dispose + 40-mesh rebuild when switching to the same chassis!
   if (racer.visual && racer.visual.root && racer.schemeId === scheme.id) {

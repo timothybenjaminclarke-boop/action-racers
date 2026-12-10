@@ -9,6 +9,9 @@ import { getHalfPipeProfile, getCoursePhysics } from '../track/trackEngine.js';
 import { getDrawbridgeHud } from '../track/drawbridge.js';
 import { getThermalHud } from '../track/thermals.js';
 import { getMaelstromHud } from '../track/maelstrom.js';
+import { getFoundryHud } from '../track/foundry.js';
+import { getDreadnoughtHud } from '../track/dreadnought.js';
+import { getRooftopsHud } from '../track/rooftops.js';
 import { getCarnivalBeatPhase } from '../track/carnival.js';
 import { getMonorailHud } from '../track/monorail.js';
 import { getStormHud } from '../track/storm.js';
@@ -412,10 +415,11 @@ export function updateHUD(dt, getSortedRacersFn) {
     let barFrac = -1;
 
     if (c.id === 'metropolis') {
-      label = '☀ SOLAR BEAMS';
-      const bonus = Math.round((primary.trackBoostBonus || 0) * 10);
-      val = primary.solarChargeTimer > 0 ? 'CHARGING!' : (bonus > 0 ? `+${bonus} SPEED` : 'RIDE BEAMS');
-      hot = primary.solarChargeTimer > 0;
+      label = '🏙 ROOFTOPS';
+      const rh = getRooftopsHud(primary);
+      val = rh ? rh.val : 'NIGHT STREETS';
+      hot = Boolean(rh && rh.hot);
+      warn = Boolean(rh && rh.warn);
     } else if (c.id === 'fortress') {
       label = '❄ ICE HALF-PIPE';
       const hp = getHalfPipeProfile(primary.u, primary.lat, c);
@@ -456,10 +460,12 @@ export function updateHUD(dt, getSortedRacersFn) {
       label = '▲ SKY-ARENA';
       val = primary.activeJumpDeckIdx >= 0 ? 'UPPER DECK!' : 'HIT RAMPS';
       hot = primary.activeJumpDeckIdx >= 0;
-    } else if (c.id === 'apokolips') {
-      label = '🔥 MAGMA FORGE';
-      val = primary.isDrifting ? 'OVERHEAT DRIFT!' : 'DODGE GEYSERS';
-      hot = primary.isDrifting;
+    } else if (c.id === 'foundry') {
+      label = '⚙ FOUNDRY';
+      const fh = getFoundryHud(primary);
+      val = fh ? fh.val : 'CROSSFIRE JUMPS';
+      hot = Boolean(fh && fh.hot);
+      warn = Boolean(fh && fh.warn);
     } else if (c.id === 'speedforce') {
       label = '⚡ FLOW CHAIN';
       const ch = primary.lightningChain || 0;
@@ -514,7 +520,7 @@ export function updateHUD(dt, getSortedRacersFn) {
     } else if (c.id === 'blackhole') {
       label = '🕳 SINGULARITY';
       const dilated = physNow.zoneTag === 'TIME DILATION';
-      val = dilated ? 'TIME DILATION' : 'SLINGSHOT';
+      val = dilated ? 'TIME DILATION' : 'GRAVITY WELL';
       warn = dilated;
     } else if (c.id === 'asteroids') {
       label = '☄ APEX DRIFT';
@@ -524,10 +530,12 @@ export function updateHUD(dt, getSortedRacersFn) {
       label = '🌀 CORKSCREW';
       val = '360° GRAVITY';
       hot = primary.isBoosting;
-    } else if (c.id === 'starbattle') {
-      label = '⚔ STAR-FLEET';
-      val = 'DODGE STRIKES';
-      hot = primary.shieldTimer > 0;
+    } else if (c.id === 'dreadnought') {
+      label = '🚨 DREADNOUGHT';
+      const dh = getDreadnoughtHud(primary);
+      val = dh ? dh.val : 'RED ALERT';
+      hot = Boolean(dh && dh.hot);
+      warn = Boolean(dh && dh.warn);
     }
 
     setText('tm_lbl', dom.trackMechLabelEl, label);

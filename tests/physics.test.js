@@ -81,3 +81,43 @@ describe('Core Gameplay Physics & Regression Guards', () => {
     expect(didCrossFinishLine(0.098, 0.088, 1, 12, 0.095)).toBe(false);
   });
 });
+
+describe('car-to-car contact by driving class', () => {
+  it('bruisers are heavier than all-rounders, which are heavier than drifters', async () => {
+    const { carMass } = await import('../src/utils/physicsMath.js');
+    expect(carMass('heavy', 1.85)).toBeGreaterThan(carMass('allround', 1));
+    expect(carMass('allround', 1)).toBeGreaterThan(carMass('drift', 0.65));
+    expect(carMass('heavy', 1.85) / carMass('drift', 0.65)).toBeGreaterThan(2.5);
+  });
+
+  it('the lighter car takes most of the shove', async () => {
+    const { carMass, separationShares, sideImpulse } = await import('../src/utils/physicsMath.js');
+    const heavy = carMass('heavy', 1.85);
+    const light = carMass('drift', 0.65);
+    const [sHeavy, sLight] = separationShares(heavy, light);
+    expect(sHeavy + sLight).toBeCloseTo(1);
+    expect(sLight).toBeGreaterThan(0.7);
+    const [kHeavy, kLight] = sideImpulse(heavy, light, 8);
+    expect(kLight).toBeGreaterThan(kHeavy * 2.5);
+  });
+
+  it('nose-to-tail hands speed forward without creating speed', async () => {
+    const { rearEndTransfer } = await import('../src/utils/physicsMath.js');
+    const [f, r] = rearEndTransfer(40, 60, 1, 1);
+    expect(f).toBeGreaterThan(40);
+    expect(r).toBeLessThan(60);
+    expect(f + r).toBeLessThanOrEqual(100 + 1e-9);
+    expect(rearEndTransfer(60, 40, 1, 1)).toEqual([60, 40]);
+    // A bruiser rear-ending a drifter shoves it forward more than the reverse
+    const [fLight] = rearEndTransfer(40, 60, 0.7, 1.9);
+    const [fHeavy] = rearEndTransfer(40, 60, 1.9, 0.7);
+    expect(fLight).toBeGreaterThan(fHeavy);
+  });
+
+  it('only hard hits shout', async () => {
+    const { contactTier } = await import('../src/utils/physicsMath.js');
+    expect(contactTier(2)).toBe('rub');
+    expect(contactTier(8)).toBe('bump');
+    expect(contactTier(20)).toBe('smash');
+  });
+});
