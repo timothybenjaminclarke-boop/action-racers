@@ -10,6 +10,7 @@ import {
   getLocalPrimaryRacer,
   isAnyHumanRacer,
 } from '../state/gameState.js';
+import { saveTTGhostIfRecord } from '../gameplay/ttGhost.js';
 import { dom } from './dom.js';
 import { sound } from '../audio/ComicSoundEngine.js';
 import {
@@ -800,6 +801,7 @@ export function showFinishScreen(getSortedRacersFn) {
       { adminMode: state.adminMode, sessionTaintedByAdmin: state.sessionTaintedByAdmin }
     );
     if (ttRes.saved) progressDirty = true;
+    const ghostSaved = saveTTGhostIfRecord(ttRes.isNewTotal && ttRes.saved, totalTime);
 
     kickerEl.textContent = `TIME TRIAL • ${state.currentCourse.shortName}`;
     titleEl.textContent = formatTime(totalTime);
@@ -807,7 +809,7 @@ export function showFinishScreen(getSortedRacersFn) {
       subEl.textContent = `${primaryCarScheme.name} • BEST LAP ${formatTime(bestLapTime)} • ADMIN RUN`;
     } else if (ttRes.isNewTotal) {
       const impStr = ttRes.deltaTotal !== null ? ` (${ttRes.deltaTotal.toFixed(2)}s FASTER!)` : '';
-      subEl.textContent = `★ NEW TRACK RECORD!${impStr}`;
+      subEl.textContent = `★ NEW TRACK RECORD!${impStr}${ghostSaved ? ' • GHOST SAVED' : ''}`;
       unlockMessages.push(`★ NEW PERSONAL BEST ON ${state.currentCourse.shortName}: ${formatTime(totalTime)}!`);
     } else if (ttRes.isNewLap) {
       subEl.textContent = `★ NEW BEST LAP: ${formatTime(bestLapTime)} • PB ${formatTime(ttRes.prevTotal)}`;

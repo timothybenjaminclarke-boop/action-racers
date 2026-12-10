@@ -168,6 +168,7 @@ import { buildFoundryDecor, updateFoundry } from './track/foundry.js';
 import { updateDreadnought } from './track/dreadnought.js';
 import { updateRooftops } from './track/rooftops.js';
 import { updateDrawbridge } from './track/drawbridge.js';
+import { startTTGhost, updateTTGhost } from './gameplay/ttGhost.js';
 import { updateStorm, takeStormCaption } from './track/storm.js';
 import { sanitizeRoomCode } from './utils/protocol.js';
 import { getNextUnlockedCourseIdx } from './utils/progression.js';
@@ -613,6 +614,7 @@ function resetRace(useCarryoverGrid = false) {
   state.boostBubbleCooldown = 0;
   state.ttLapStart = 0;
   state.ttLapTimes = [];
+  startTTGhost(); // record this run; replay the track-record ghost in time trials
   // Clear stale remote snapshots so Host rematches NEVER read previous race finish flags!
   state.online.remoteTargets = {};
   resetHudCache();
@@ -1473,6 +1475,7 @@ function animate() {
   if (state.boostBubbleCooldown > 0) state.boostBubbleCooldown = Math.max(0, state.boostBubbleCooldown - dt);
 
   for (const g of state.animatedGlobes) g.rotation.y += dt * 0.45;
+  updateTTGhost();
   updateCarnival(dt, animTime);
   // Storm Coast weather follows the local player's lap (clear in menus)
   if (updateStorm(dt, animTime) === 'thunder') {
