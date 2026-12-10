@@ -317,7 +317,7 @@ export const COURSES = [
       { u: 0.946, lat: -13.5 }, // Split 3 left boost
       { u: 0.952, lat: 13.5 }   // Split 3 right boost
     ],
-    itemRows: [0.07, 0.16, 0.245, 0.38, 0.54, 0.70, 0.85, 0.935]
+    itemRows: [0.058, 0.16, 0.245, 0.38, 0.54, 0.70, 0.85, 0.935]
   },
   {
     id: 'maelstrom',
@@ -1044,7 +1044,7 @@ export const COURSES = [
       { start: 0.27, end: 0.38, maxGap: 5.0, extraOut: 11.4, leftElev: 0.0, rightElev: 1.8 },
       { start: 0.41, end: 0.51, maxGap: 5.0, extraOut: 11.4, leftElev: 1.8, rightElev: 0.0 },
       { start: 0.74, end: 0.83, maxGap: 5.0, extraOut: 11.4, leftElev: 0.0, rightElev: 1.8 },
-      { start: 0.86, end: 0.94, maxGap: 4.8, extraOut: 5.0, leftElev: 1.8, rightElev: 0.0 } // narrow: sits on a hairpin
+      { start: 0.86, end: 0.94, maxGap: 4.8, extraOut: 1.0, leftElev: 1.8, rightElev: 0.0 } // narrow: sits on a ~17 m hairpin
     ],
     openDropZones: [],
     // Two smooth 360° Forward Corkscrew Barrel-Twists inside the Wormhole!
@@ -1083,8 +1083,8 @@ export const COURSES = [
       { u: 0.69, lat: 0 },
       { u: 0.79, lat: -13.0 },
       { u: 0.79, lat:  13.0 },
-      { u: 0.925, lat: -11.9 }, // after the hairpin, not on its entry
-      { u: 0.925, lat:  11.9 },
+      { u: 0.925, lat: -9.9 }, // after the hairpin, not on its entry
+      { u: 0.925, lat:  9.9 },
       { u: 0.96, lat: 0 }
     ],
     itemRows: [0.06, 0.32, 0.475, 0.53, 0.78, 0.90, 0.945]

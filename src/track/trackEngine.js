@@ -816,19 +816,21 @@ export function buildTrackGeometry(course) {
     const info = getRoadDeckInfo(uNow, course);
 
     // Space/Oa/Watchtower/GP4 float freely; never put concrete pillars under vertical loops!
+    // On a slope a flat-topped pylon's top corner would poke up through the road: sink it by that much
+    const slopeDrop = 2.4 * Math.abs(f.tan.y) / Math.max(0.2, Math.hypot(f.tan.x, f.tan.z)) + 0.3;
     const skipPylons = ['space', 'oa', 'watchtower', 'blackhole', 'asteroids', 'wormhole', 'starbattle', 'maelstrom', 'foundry'].includes(course.theme) || f.up.y < 0.72;
     if (!skipPylons && !hasLowerTrackBeneath(i, f.pos)) {
       if (info.isSplit) {
         [info.leftDeck, info.rightDeck].forEach((dk) => {
           const p = new THREE.Mesh(pylonGeo, pylonMat);
-          p.position.copy(f.pos).addScaledVector(f.right, dk.center).add(new THREE.Vector3(0, -60 + dk.elev, 0));
+          p.position.copy(f.pos).addScaledVector(f.right, dk.center).add(new THREE.Vector3(0, -60 - slopeDrop + dk.elev, 0));
           p.lookAt(p.position.clone().add(new THREE.Vector3(f.tan.x, 0, f.tan.z))); // stay vertical
           attachInkOutline(p, 0.22);
           worldGroup.add(p);
         });
       } else {
         const pylon = new THREE.Mesh(pylonGeo, pylonMat);
-        pylon.position.copy(f.pos).add(new THREE.Vector3(0, -60, 0));
+        pylon.position.copy(f.pos).add(new THREE.Vector3(0, -60 - slopeDrop, 0));
         pylon.lookAt(pylon.position.clone().add(new THREE.Vector3(f.tan.x, 0, f.tan.z))); // stay vertical
         attachInkOutline(pylon, 0.22);
         worldGroup.add(pylon);

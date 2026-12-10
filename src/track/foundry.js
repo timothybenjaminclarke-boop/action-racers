@@ -149,7 +149,7 @@ function buildRibbon(u0, u1, latA, latB, rise, mat, vPerM) {
     const f = frames[(i0 + k) % N];
     if (k > 0) dist += f.pos.distanceTo(frames[(i0 + k - 1) % N].pos);
     for (const lat of [latA, latB]) {
-      _v.copy(f.pos).addScaledVector(f.right, lat).addScaledVector(f.up, rise);
+      _v.copy(f.pos).addScaledVector(f.right, lat).addScaledVector(f.up, typeof rise === 'function' ? rise((i0 + k) / N) : rise);
       pos.push(_v.x, _v.y, _v.z);
     }
     uv.push(0, dist * vPerM, 1, dist * vPerM);
@@ -242,7 +242,7 @@ export function buildFoundry(course) {
     worldGroup.add(kg);
 
     // "Line it up" chevrons down the middle of the lane before the ramp
-    buildRibbon(j.takeoffU - 0.022, j.takeoffU - 0.002, ks.centre - 3, ks.centre + 3, 0.08 + ks.elev,
+    buildRibbon(j.takeoffU - (j.side ? 0.015 : 0.022), j.takeoffU - 0.002, ks.centre - 3, ks.centre + 3, (u) => 0.08 + span(u).elev,
       decalMat(F.arrowTex, { blending: THREE.AdditiveBlending }), 1 / 16);
 
     // Molten river running alongside the lower road under this jump (Foundry skin only)
