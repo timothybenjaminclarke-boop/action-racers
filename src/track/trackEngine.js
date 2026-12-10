@@ -223,6 +223,16 @@ export function getCoursePhysics(course, u, r = null) {
     }
   }
 
+  // Dreadnought Run: zero-G engine bay (low grip, long drifts)
+  const zg = course.dreadnought && course.dreadnought.zeroG;
+  if (zg && wrapped >= zg.start && wrapped <= zg.end) {
+    out.steerMult *= 0.6;
+    out.driftSlipMult *= 1.7;
+    out.driftChargeMult *= 1.35;
+    out.iceSlide = true;
+    out.zoneTag = 'ZERO-G';
+  }
+
   // Crossfire Foundry: almost no steering while flying a crossover jump
   if (r && r.foundryJumpIdx >= 0) out.steerMult *= 0.35;
 

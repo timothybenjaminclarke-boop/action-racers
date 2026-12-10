@@ -22,6 +22,7 @@ import { buildDrawbridge } from './drawbridge.js';
 import { buildThermals } from './thermals.js';
 import { buildMaelstrom } from './maelstrom.js';
 import { buildFoundry } from './foundry.js';
+import { buildDreadnought } from './dreadnought.js';
 import { buildMonorail } from './monorail.js';
 import { buildStorm } from './storm.js';
 import { buildBlackHoleVisual } from './blackHole.js';
@@ -961,5 +962,8 @@ course.hydroTunnels.forEach((tun) => {
 
   // 14. CROSSFIRE FOUNDRY JUMPS, PISTONS, CONVEYORS, SLAG, MOLTEN RIVERS
   buildFoundry(course);
+
+  // 15. DREADNOUGHT RUN HULL, BLAST DOORS, TRENCH WALLS, HANGAR, ENGINE BAY
+  buildDreadnought(course);
 }
 

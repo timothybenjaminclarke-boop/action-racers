@@ -1072,79 +1072,86 @@ export const COURSES = [
     itemRows: [0.06, 0.32, 0.46, 0.53, 0.78, 0.90, 0.96]
   },
   {
-    id: 'starbattle',
+    id: 'dreadnought',
     issueNum: 16,
-    coverTitle: 'STAR-FLEET CLASH',
-    coverSub: 'LASERS & DRONES',
-    bannerTitle: 'STAR-FLEET CLASH GP',
-    mapTitle: 'STAR-FLEET',
+    coverTitle: 'DREADNOUGHT RUN',
+    coverSub: 'BLAST DOORS & ZERO-G',
+    bannerTitle: 'DREADNOUGHT RUN GP',
+    mapTitle: 'DREADNOUGHT',
     theme: 'starbattle',
-    mechanicLabel: '🚀 STAR-FLEET',
-    mechanicHint: 'DODGE LASERS • RAM DRONES',
+    mechanicLabel: '🚨 RED ALERT',
+    mechanicHint: 'BEAT THE BLAST DOORS • SINGLE FILE WHEN WALLS CLOSE',
     width: 28,
-    samples: 620,
+    samples: 640,
     fogColor: 0x0a071c,
     fogDensity: 0.00050,
     abyssColor: 0x040510,
+    // Track fractions are re-derived from the layout (tests/dreadnought.test.js checks them).
+    // The grid, start straight and first sector (control points 0-2 and the last one) are the
+    // same as Star-Fleet Clash had; features there keep their old world positions.
     splits: [
-      { start: 0.21, end: 0.34, maxGap: 6.2, extraOut: 12.5, leftElev: 4.5, rightElev: -4.0 }
+      { start: 0.235, end: 0.32, maxGap: 5.0, extraOut: 12.5, leftElev: 0, rightElev: 0 },
+      { start: 0.68, end: 0.765, maxGap: 5.0, extraOut: 12.5, leftElev: 0, rightElev: 0 }
     ],
-    openDropZones: [
-      { start: 0.20, end: 0.35 }
+    openDropZones: [],
+    dreadnought: {
+      hull: { start: 0.215, end: 0.795 },
+      hangar: { start: 0.45, end: 0.52 },
+      zeroG: { start: 0.55, end: 0.66 },
+      // Express corridor behind a blast door (with mag-rails: faster) vs an always-open service lane
+      doors: [
+        { u: 0.262, splitIdx: 0, side: -1, period: 7.0, openFor: 3.6, warnFor: 1.5, offset: 0.0, railBonus: 12 },
+        { u: 0.707, splitIdx: 1, side: 1, period: 7.5, openFor: 3.8, warnFor: 1.5, offset: 2.2, railBonus: 12 }
+      ],
+      trenchWalls: [
+        { start: 0.36, end: 0.43, period: 9.0, offset: 1.0, openFor: 4.2, warnFor: 1.2, closedFor: 2.6, closedHalf: 3.0 }
+      ]
+    },
+    // The escape: the road breaks off where the hull is blown open; every car rides the arc
+    crossoverJumps: [
+      { takeoffU: 0.80, landU: 0.846, height: 9, gapStart: 0.811, gapEnd: 0.832 }
     ],
-    // Dodgeable Active Space Interruptions #1: Telegraphed Orbital Turbolaser Strikes (single lane only!)
     orbitalStrikes: [
-      { u: 0.11, lat: -6.5, phase: 0.0, color: 0xff1744 },
-      { u: 0.16, lat:  6.5, phase: 1.8, color: 0x00e5ff },
-      { u: 0.38, lat:  0.0, phase: 0.7, color: 0xff1744 },
-      { u: 0.45, lat: -7.0, phase: 2.3, color: 0x00e5ff },
-      { u: 0.55, lat:  7.0, phase: 1.1, color: 0xff1744 },
-      { u: 0.66, lat:  0.0, phase: 2.9, color: 0xffab00 },
-      { u: 0.76, lat: -6.5, phase: 0.5, color: 0x00e5ff },
-      { u: 0.85, lat:  6.5, phase: 2.0, color: 0xff1744 },
-      { u: 0.92, lat:  0.0, phase: 1.3, color: 0x00e5ff }
+      { u: 0.133, lat: -6.5, phase: 0.0, color: 0xff1744 },
+      { u: 0.193, lat:  6.5, phase: 1.8, color: 0x00e5ff },
+      { u: 0.885, lat:  0.0, phase: 0.7, color: 0xffab00 },
+      { u: 0.925, lat: -6.5, phase: 2.3, color: 0x00e5ff }
     ],
-    // Dodgeable Active Space Interruptions #2: Gliding Cross-Track Starfighter Plasma Drones!
     battleSweeps: [
-      { u: 0.075, speed: 1.55, amp: 9.2, phase: 0.0 },
-      { u: 0.415, speed: 1.75, amp: 9.5, phase: 1.9 },
-      { u: 0.505, speed: 1.65, amp: 9.2, phase: 3.4 },
-      { u: 0.615, speed: 1.85, amp: 9.5, phase: 0.8 },
-      { u: 0.715, speed: 1.60, amp: 9.0, phase: 2.6 },
-      { u: 0.890, speed: 1.80, amp: 9.5, phase: 4.5 }
+      { u: 0.0905, speed: 1.55, amp: 9.2, phase: 0.0 },
+      { u: 0.465, speed: 1.75, amp: 9.5, phase: 1.9 },
+      { u: 0.50, speed: 1.65, amp: 9.2, phase: 3.4 },
+      { u: 0.867, speed: 1.80, amp: 9.5, phase: 4.5 }
+    ],
+    flyoverShots: [
+      { kind: 'chase', u: 0.225 },
+      { kind: 'side', u: 0.79, side: 1 }
     ],
     controlPoints: [
-      new THREE.Vector3(0,    44,  140),  // 0: Flagship Launch Deck
-      new THREE.Vector3(0,    44,  -50),  // 1: Fighter Trench Run
-      new THREE.Vector3(55,   48, -210),  // 2: Cruiser Bow Sweep
-      new THREE.Vector3(200,  54, -310),  // 3: Dreadnought Split Entry
-      new THREE.Vector3(365,  60, -285),  // 4: DREADNOUGHT TWIN BOARDING BRIDGES
-      new THREE.Vector3(465,  68, -155),  // 5: Climb to Flagship Overpass
-      new THREE.Vector3(440,  78,   10),  // 6: High Broadside Corridor
-      new THREE.Vector3(305,  84,  110),  // 7: FLAGSHIP OVERPASS UPPER (y=84 over y=14!)
-      new THREE.Vector3(135,  82,  145),  // 8: High Cruiser Crossing (y=82 over y=44!)
-      new THREE.Vector3(-60,  76,  215),  // 9: High Starfighter Flyover
-      new THREE.Vector3(-200, 42,  260),  // 10: Outer Flank Descent
-      new THREE.Vector3(-235, 16,  135),  // 11: Low Flank Sweep
-      new THREE.Vector3(-125, 14,   20),  // 12: Underpass Approach
-      new THREE.Vector3(50,   14,   15),  // 13: Low Shield-Gate Run (y=14 under y=44!)
-      new THREE.Vector3(210,  16,   75),  // 14: FLAGSHIP UNDERPASS LOWER (y=16 under y=84!)
-      new THREE.Vector3(300,  26,  210),  // 15: Underpass Exit Sweep
-      new THREE.Vector3(170,  38,  330),  // 16: Aft Dreadnought Arc
-      new THREE.Vector3(15,   44,  295)   // 17: Final Laser Gauntlet to Launch Deck
+      new THREE.Vector3(0,    44,  140),  // 0: Flagship Launch Deck (unchanged start)
+      new THREE.Vector3(0,    44,  -50),  // 1: Fighter Trench Run (unchanged)
+      new THREE.Vector3(55,   48, -210),  // 2: Cruiser Bow Sweep (unchanged)
+      new THREE.Vector3(200,  54, -310),  // 3: Boarding the Dreadnought
+      new THREE.Vector3(380,  56, -370),  // 4: Blast Door Fork #1
+      new THREE.Vector3(560,  58, -330),
+      new THREE.Vector3(660,  58, -180),  // 6: Closing Trench Walls
+      new THREE.Vector3(665,  56,    0),
+      new THREE.Vector3(610,  52,  150),  // 8: Hangar
+      new THREE.Vector3(520,  50,  260),  // 9: Zero-G Engine Bay
+      new THREE.Vector3(470,  50,  400),
+      new THREE.Vector3(380,  52,  520),  // 11: Blast Door Fork #2
+      new THREE.Vector3(240,  56,  560),  // 12: Escape through the hull breach
+      new THREE.Vector3(110,  52,  470),
+      new THREE.Vector3(15,   44,  295)   // Final run to the Launch Deck (unchanged)
     ],
     boostPads: [
-      { u: 0.04, lat: 0 },
-      { u: 0.18, lat: 0 },
-      { u: 0.27, lat: -14.0 },
-      { u: 0.28, lat:  14.0 },
-      { u: 0.43, lat: 4.5 },
-      { u: 0.58, lat: -4.5 },
-      { u: 0.74, lat: 0 },
-      { u: 0.88, lat: 0 },
-      { u: 0.96, lat: 0 }
+      { u: 0.048, lat: 0 },
+      { u: 0.2175, lat: 0 },
+      { u: 0.29, lat: 15.5 },
+      { u: 0.735, lat: -15.5 },
+      { u: 0.952, lat: 0 }
     ],
-    itemRows: [0.09, 0.27, 0.47, 0.64, 0.80, 0.94]
+    itemRows: [0.109, 0.28, 0.44, 0.60, 0.74, 0.93]
   }
 ];
 
@@ -1215,7 +1222,7 @@ export const GRAND_PRIXS = [
     difficultyLabel: 'COSMIC',
     aiSpeedScale: 1.27,
     aiCarTier: 3,
-    courseIndices: [12, 13, 14, 15], // Event Horizon, Asteroid Slalom, Wormhole Corkscrew, Star-Fleet Clash
+    courseIndices: [12, 13, 14, 15], // Event Horizon, Asteroid Slalom, Wormhole Corkscrew, Dreadnought Run
     unlocksGp: null,
     unlocksCarTier: 4,
     unlockText: 'ALL 4 CUPS WON! WIN A RACE WITH EVERY CAR FOR HYPERION PRIME',

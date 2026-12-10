@@ -32,6 +32,7 @@ import { advanceImpactFeel, approach01, easeOutBack, exhaustFlame } from '../uti
 import { updateThermals, applyThermalToRacer } from '../track/thermals.js';
 import { updateMaelstrom, getMaelstromInfo, applyVortexPull, applyFunnelBands } from '../track/maelstrom.js';
 import { updateFoundry, applyFoundryToRacer, getFoundryAiTarget } from '../track/foundry.js';
+import { updateDreadnought, applyDreadnoughtToRacer, getDreadnoughtAiTarget } from '../track/dreadnought.js';
 import { gradeEffects, climbBleed, funnelHold } from '../utils/maelstromMath.js';
 import { nextCombo, beatBonus } from '../utils/beatMath.js';
 import { updateMonorail, applyMonorailToRacer, isNearMonorail } from '../track/monorail.js';
@@ -2114,6 +2115,7 @@ export function updateCourseFeatures(dt, time) {
   updateThermals(dt, time);
   updateMaelstrom(dt);
   updateFoundry(dt);
+  updateDreadnought(dt);
 
   // 0b. Monorail Junction train (horn + caption on departure for players near the straight)
   if (updateMonorail(dt, time) && state.racers.some((r) => isNearMonorail(r))) {
@@ -2322,6 +2324,9 @@ export function updateCourseFeatures(dt, time) {
 
     // Crossfire Foundry: jumps, landings, pistons, conveyors, slag
     if (simulatedHere) applyFoundryToRacer(r, dt);
+
+    // Dreadnought Run: blast doors, mag-rails, closing trench walls
+    if (simulatedHere) applyDreadnoughtToRacer(r);
 
     // Storm Coast: slick storm puddles / dawn boost puddles (per car's own lap)
     if (simulatedHere) applyStormToRacer(r, (rr) => {
@@ -2902,6 +2907,8 @@ export function updateAIRacer(r, dt) {
   {
     const ft = getFoundryAiTarget(r);
     if (ft !== null) r.aiTargetLat = ft;
+    const dtl = getDreadnoughtAiTarget(r);
+    if (dtl !== null) r.aiTargetLat = dtl;
   }
 
   // Allow AI state.racers to seamlessly take Themyscira twisting upper tracks when aligned!

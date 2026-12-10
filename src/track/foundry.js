@@ -6,6 +6,7 @@
 // Crusher pistons slam alternate halves of the 2nd and 3rd landings. Conveyor floors push you
 // sideways; slag on the outside of the corners has almost no grip.
 // Gameplay math lives in utils/foundryMath.js (unit-tested).
+// The jump system is generic: any course with crossoverJumps gets it (Dreadnought Run's escape).
 // =====================================================================================
 import * as THREE from 'three';
 import { state, getLocalPrimaryRacer, isLocalHumanRacer, isAnyHumanRacer } from '../state/gameState.js';
@@ -231,11 +232,14 @@ export function buildFoundry(course) {
     buildRibbon(j.takeoffU - 0.022, j.takeoffU - 0.002, -3, 3, 0.08,
       decalMat(F.arrowTex, { blending: THREE.AdditiveBlending }), 1 / 16);
 
-    // Molten river running alongside the lower road under this jump
-    const mid = sampleTrack((j.gapStart + j.gapEnd) / 2);
-    const lowerU = strandUBelow(mid.pos.x, mid.pos.z, (j.gapStart + j.gapEnd) / 2);
-    for (const side of [-1, 1]) {
-      buildRibbon(lowerU - 0.035, lowerU + 0.035, side * (halfW + 3), side * (halfW + 16), -3.5, lavaMat, 1 / 30);
+    // Molten river running alongside the lower road under this jump (Foundry skin only)
+    let lowerU = -1;
+    if (course.theme === 'foundry') {
+      const mid = sampleTrack((j.gapStart + j.gapEnd) / 2);
+      lowerU = strandUBelow(mid.pos.x, mid.pos.z, (j.gapStart + j.gapEnd) / 2);
+      for (const side of [-1, 1]) {
+        buildRibbon(lowerU - 0.035, lowerU + 0.035, side * (halfW + 3), side * (halfW + 16), -3.5, lavaMat, 1 / 30);
+      }
     }
     F.jumps.push({ def: j, idx, lowerU });
   });
@@ -294,11 +298,13 @@ export function buildFoundry(course) {
   });
 
   // Lava lake in the middle of the knot
-  const lake = new THREE.Mesh(new THREE.CircleGeometry(70, 48), lavaMat);
-  lake.rotation.x = -Math.PI / 2;
-  lake.position.set(0, 3, 0);
-  worldGroup.add(lake);
-  F.lake = lake;
+  if (course.theme === 'foundry') {
+    const lake = new THREE.Mesh(new THREE.CircleGeometry(70, 48), lavaMat);
+    lake.rotation.x = -Math.PI / 2;
+    lake.position.set(0, 3, 0);
+    worldGroup.add(lake);
+    F.lake = lake;
+  }
 
   F.time = 0;
   state.courseFeatures.foundry = F;
