@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { state, getLocalPrimaryRacer, isLocalHumanRacer, isAnyHumanRacer } from '../state/gameState.js';
 import { worldGroup, toonMat, attachInkOutline } from '../rendering/scene.js';
-import { sampleTrack, makeTrackQuaternion } from './trackEngine.js';
+import { sampleTrack, makeTrackQuaternion, getRoadDeckInfo } from './trackEngine.js';
 import { minDistToCurrentTrack } from './decor.js';
 import { makeSeededRand } from '../utils/rng.js';
 import { sound } from '../audio/ComicSoundEngine.js';
@@ -208,11 +208,19 @@ export function buildFoundry(course) {
   F.arrowTex = makeArrowTexture();
 
   course.crossoverJumps.forEach((j, idx) => {
-    // Kicker ramp at takeoff + hazard-striped lips where the road ends and resumes
+    // Which part of the road this jump uses: the whole width, or one fork lane (Rooftops alleys)
+    const span = (u) => {
+      if (!j.side) return { centre: 0, width: course.width, elev: 0 };
+      const info = getRoadDeckInfo(u);
+      const dk = info.isSplit && info.rightDeck ? (j.side < 0 ? info.leftDeck : info.rightDeck) : info.leftDeck;
+      return { centre: (dk.min + dk.max) / 2, width: dk.max - dk.min, elev: dk.elev };
+    };
+    // Hazard-striped lips where the road ends and resumes
     const lipAt = (u, tilt) => {
       const f = sampleTrack(u);
-      const lip = new THREE.Mesh(new THREE.BoxGeometry(course.width, 0.7, 2.6), stripeMat);
-      lip.position.copy(f.pos).addScaledVector(f.up, 0.1);
+      const sp = span(u);
+      const lip = new THREE.Mesh(new THREE.BoxGeometry(sp.width, 0.7, 2.6), stripeMat);
+      lip.position.copy(f.pos).addScaledVector(f.right, sp.centre).addScaledVector(f.up, 0.1 + sp.elev);
       lip.quaternion.copy(makeTrackQuaternion(f));
       lip.rotateX(tilt);
       worldGroup.add(lip);
@@ -221,19 +229,20 @@ export function buildFoundry(course) {
     lipAt(j.gapStart - 0.0005, -0.12);
     lipAt(j.gapEnd + 0.0005, 0.12);
     const kf = sampleTrack(j.takeoffU);
+    const ks = span(j.takeoffU);
     // Launch plate: flush hazard stripes the car drives over (the lift itself starts here)
     const plateTex = makeStripeTexture(course.theme === 'foundry' ? '#ffab00' : '#00e5ff', '#151515');
     plateTex.repeat.set(5, 1);
-    const kicker = new THREE.Mesh(new THREE.PlaneGeometry(course.width - 1, 6), decalMat(plateTex));
+    const kicker = new THREE.Mesh(new THREE.PlaneGeometry(ks.width - 1, 6), decalMat(plateTex));
     kicker.rotation.x = -Math.PI / 2;
     const kg = new THREE.Group();
-    kg.position.copy(kf.pos).addScaledVector(kf.up, 0.09);
+    kg.position.copy(kf.pos).addScaledVector(kf.right, ks.centre).addScaledVector(kf.up, 0.09 + ks.elev);
     kg.quaternion.copy(makeTrackQuaternion(kf));
     kg.add(kicker);
     worldGroup.add(kg);
 
-    // "Line it up" chevrons down the middle before the ramp
-    buildRibbon(j.takeoffU - 0.022, j.takeoffU - 0.002, -3, 3, 0.08,
+    // "Line it up" chevrons down the middle of the lane before the ramp
+    buildRibbon(j.takeoffU - 0.022, j.takeoffU - 0.002, ks.centre - 3, ks.centre + 3, 0.08 + ks.elev,
       decalMat(F.arrowTex, { blending: THREE.AdditiveBlending }), 1 / 16);
 
     // Molten river running alongside the lower road under this jump (Foundry skin only)
