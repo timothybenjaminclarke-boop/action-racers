@@ -31,6 +31,9 @@ export const worldUp = new THREE.Vector3(0, 1, 0);
 export const boostPadMat = new THREE.MeshBasicMaterial({
   map: boostPadTexture,
   side: THREE.DoubleSide,
+  polygonOffset: true,
+  polygonOffsetFactor: -2,
+  polygonOffsetUnits: -2,
 });
 boostPadMat.userData.shared = true;
 
@@ -517,18 +520,28 @@ export function buildTrackGeometry(course) {
     const lb1 = lt1.clone().addScaledVector(f1.up, -deckDepth);
     const rb1 = rt1.clone().addScaledVector(f1.up, -deckDepth);
 
-    // Top road quad
-    roadPos.push(
-      lt0.x, lt0.y, lt0.z, rt0.x, rt0.y, rt0.z,
-      lt1.x, lt1.y, lt1.z, rt1.x, rt1.y, rt1.z
-    );
-    roadNorm.push(
-      f0.up.x, f0.up.y, f0.up.z, f0.up.x, f0.up.y, f0.up.z,
-      f1.up.x, f1.up.y, f1.up.z, f1.up.x, f1.up.y, f1.up.z
-    );
-    roadUV.push(0, v0, 1, v0, 0, v1, 1, v1);
-    roadIdx.push(rVert, rVert + 1, rVert + 2, rVert + 1, rVert + 3, rVert + 2);
-    rVert += 4;
+    // Top road surface in 4 strips across the width: one big quad (2 triangles) sagged up to 0.6 m
+    // away from the smooth surface cars drive on wherever the road rolls (corkscrews, banking)
+    const STRIPS = 4;
+    for (let k = 0; k < STRIPS; k++) {
+      const a = k / STRIPS;
+      const b = (k + 1) / STRIPS;
+      const p00 = lt0.clone().lerp(rt0, a);
+      const p01 = lt0.clone().lerp(rt0, b);
+      const p10 = lt1.clone().lerp(rt1, a);
+      const p11 = lt1.clone().lerp(rt1, b);
+      roadPos.push(
+        p00.x, p00.y, p00.z, p01.x, p01.y, p01.z,
+        p10.x, p10.y, p10.z, p11.x, p11.y, p11.z
+      );
+      roadNorm.push(
+        f0.up.x, f0.up.y, f0.up.z, f0.up.x, f0.up.y, f0.up.z,
+        f1.up.x, f1.up.y, f1.up.z, f1.up.x, f1.up.y, f1.up.z
+      );
+      roadUV.push(a, v0, b, v0, a, v1, b, v1);
+      roadIdx.push(rVert, rVert + 1, rVert + 2, rVert + 1, rVert + 3, rVert + 2);
+      rVert += 4;
+    }
 
     // Under-deck box (left, bottom, right)
     underPos.push(
@@ -625,7 +638,12 @@ export function buildTrackGeometry(course) {
     if (numSegs === 1) {
       for (let k = 0; k < state.TRACK_SAMPLES; k++) {
         const infoK = getRoadDeckInfo(k / state.TRACK_SAMPLES, course);
-        const hr = side === -1 ? infoK.leftDeck.hasLeftRail : (infoK.rightDeck ? infoK.rightDeck.hasRightRail : infoK.leftDeck.hasRightRail);
+        const uK = k / state.TRACK_SAMPLES;
+        // Same test the rail loop uses, so a run never breaks at u=0 when the opening is elsewhere
+        const hr = (side === -1 ? infoK.leftDeck.hasLeftRail : (infoK.rightDeck ? infoK.rightDeck.hasRightRail : infoK.leftDeck.hasRightRail))
+          && !(side === -1 && infoK.isSplit && isInDrawbridgeGap(course, uK))
+          && !isInRoadGap(course, uK)
+          && !(infoK.isSplit && isInRoadGap(course, uK, side));
         if (!hr) { allHaveRail = false; startIdx = (k + 1) % state.TRACK_SAMPLES; break; }
       }
     } else {
@@ -702,6 +720,11 @@ export function buildTrackGeometry(course) {
     if (course.crossoverJumps) {
       for (const j of course.crossoverJumps) {
         if (u >= j.takeoffU - 0.02 && u <= j.landU + 0.03) return true;
+        // ...and the road passing underneath the gap
+        if (f) {
+          const g = sampleTrack((j.gapStart + j.gapEnd) / 2).pos;
+          if (Math.hypot(f.pos.x - g.x, f.pos.z - g.z) < 45) return true;
+        }
       }
     }
     if (course.hydroTunnels) {
@@ -799,14 +822,14 @@ export function buildTrackGeometry(course) {
         [info.leftDeck, info.rightDeck].forEach((dk) => {
           const p = new THREE.Mesh(pylonGeo, pylonMat);
           p.position.copy(f.pos).addScaledVector(f.right, dk.center).add(new THREE.Vector3(0, -60 + dk.elev, 0));
-          p.lookAt(p.position.clone().add(f.tan));
+          p.lookAt(p.position.clone().add(new THREE.Vector3(f.tan.x, 0, f.tan.z))); // stay vertical
           attachInkOutline(p, 0.22);
           worldGroup.add(p);
         });
       } else {
         const pylon = new THREE.Mesh(pylonGeo, pylonMat);
         pylon.position.copy(f.pos).add(new THREE.Vector3(0, -60, 0));
-        pylon.lookAt(pylon.position.clone().add(f.tan));
+        pylon.lookAt(pylon.position.clone().add(new THREE.Vector3(f.tan.x, 0, f.tan.z))); // stay vertical
         attachInkOutline(pylon, 0.22);
         worldGroup.add(pylon);
       }
@@ -1313,7 +1336,7 @@ export function buildTrackGeometry(course) {
 
   const startStrip = new THREE.Mesh(
     new THREE.PlaneGeometry(course.width - 1.2, 4.6),
-    new THREE.MeshBasicMaterial({ map: checkeredStripTex })
+    new THREE.MeshBasicMaterial({ map: checkeredStripTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
   );
   startStrip.rotation.x = -Math.PI / 2;
   startStrip.position.set(0, 0.11, 0);
@@ -1367,44 +1390,97 @@ export function sampleShortcutFrame(t, dir = 1, scIdx = 0) {
   return { pos, tan, right, up, curvature };
 }
 
+
+/** Road surface height (along f.up) at track position u, lateral lat: split deck + half-pipe. */
+export function roadSurfaceElev(course, u, lat) {
+  const info = getRoadDeckInfo(u, course);
+  if (info.isSplit && info.rightDeck) return lat >= 0 ? info.rightDeck.elev : info.leftDeck.elev;
+  return info.leftDeck.elev + getHalfPipeProfile(u, lat, course).elev;
+}
+
+/**
+ * A decal that follows the road: banking, crests, split-deck height and half-pipe curve.
+ * Built in world space as a grid (rect) or polar fan (disc). UV: u across (road-left -> right),
+ * v along (back -> front), matching the old flat plane decals.
+ */
+export function buildRoadDecalGeometry(course, u, lat, halfLenM, halfW, lift, { rows = 10, cols = 4, disc = false } = {}) {
+  const L = Math.max(200, state.TRACK_LENGTH || 2400);
+  const pos = [];
+  const uv = [];
+  const idx = [];
+  const at = (along, across) => {
+    const uu = (((u + along / L) % 1) + 1) % 1;
+    const f = sampleTrack(uu);
+    const la = lat + across;
+    const h = roadSurfaceElev(course, uu, la) + lift;
+    return f.pos.clone().addScaledVector(f.right, la).addScaledVector(f.up, h);
+  };
+  if (disc) {
+    const rings = rows;
+    const segs = Math.max(12, cols * 4);
+    const c = at(0, 0);
+    pos.push(c.x, c.y, c.z);
+    uv.push(0.5, 0.5);
+    for (let ri = 1; ri <= rings; ri++) {
+      const rr = ri / rings;
+      for (let si = 0; si < segs; si++) {
+        const a = (si / segs) * Math.PI * 2;
+        const p = at(Math.sin(a) * halfLenM * rr, Math.cos(a) * halfW * rr);
+        pos.push(p.x, p.y, p.z);
+        uv.push(0.5 + Math.cos(a) * 0.5 * rr, 0.5 + Math.sin(a) * 0.5 * rr);
+      }
+    }
+    for (let si = 0; si < segs; si++) idx.push(0, 1 + si, 1 + ((si + 1) % segs));
+    for (let ri = 1; ri < rings; ri++) {
+      const a0 = 1 + (ri - 1) * segs;
+      const a1 = 1 + ri * segs;
+      for (let si = 0; si < segs; si++) {
+        const s1 = (si + 1) % segs;
+        idx.push(a0 + si, a1 + si, a1 + s1, a0 + si, a1 + s1, a0 + s1);
+      }
+    }
+  } else {
+    for (let r = 0; r <= rows; r++) {
+      const along = -halfLenM + (2 * halfLenM * r) / rows;
+      for (let c = 0; c <= cols; c++) {
+        const across = -halfW + (2 * halfW * c) / cols;
+        const p = at(along, across);
+        pos.push(p.x, p.y, p.z);
+        uv.push(c / cols, r / rows);
+      }
+    }
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const a = r * (cols + 1) + c;
+        const b = a + cols + 1;
+        idx.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export function buildBoostPads(course) {
   state.boostPads = course.boostPads.map((p) => ({ ...p }));
   state.boostPadMeshes.length = 0;
-  const sharedPadGeo = new THREE.PlaneGeometry(5.6, 13.5);
-  const sharedRimMat = new THREE.MeshBasicMaterial({ color: PALETTE.yellow });
-  const sharedSideRailGeo = new THREE.BoxGeometry(0.32, 0.25, 13.5);
+  const sharedRimMat = new THREE.MeshBasicMaterial({
+    color: PALETTE.yellow, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+  });
   state.boostPads.forEach((pad) => {
-    const f = sampleTrack(pad.u);
-    const info = getRoadDeckInfo(pad.u, course);
-    let elev = info.leftDeck.elev;
-    if (info.isSplit && pad.lat > 0 && info.rightDeck) elev = info.rightDeck.elev;
-    const hp = info.isSplit ? { elev: 0, bankAngle: 0 } : getHalfPipeProfile(pad.u, pad.lat, course);
-
-    const padGroup = new THREE.Group();
-    padGroup.position.copy(f.pos)
-      .addScaledVector(f.right, pad.lat)
-      .addScaledVector(f.up, 0.15 + elev + hp.elev);
-    padGroup.quaternion.copy(makeTrackQuaternion(f));
-    if (hp.bankAngle) {
-      padGroup.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -hp.bankAngle));
+    // Pads follow the road surface (crests, dips, banking, half-pipes) instead of a rigid plane
+    const padMesh = new THREE.Mesh(buildRoadDecalGeometry(course, pad.u, pad.lat, 6.75, 2.8, 0.07, { rows: 12, cols: 4 }), boostPadMat);
+    padMesh.renderOrder = 1;
+    worldGroup.add(padMesh);
+    for (const side of [-1, 1]) {
+      const rim = new THREE.Mesh(buildRoadDecalGeometry(course, pad.u, pad.lat + side * 2.9, 6.75, 0.17, 0.1, { rows: 12, cols: 1 }), sharedRimMat);
+      rim.renderOrder = 1;
+      worldGroup.add(rim);
     }
-
-    const padMesh = new THREE.Mesh(sharedPadGeo, boostPadMat);
-    padMesh.rotation.order = 'YXZ';
-    padMesh.rotation.y = Math.PI;
-    padMesh.rotation.x = -Math.PI / 2;
-    padGroup.add(padMesh);
-    state.boostPadMeshes.push(padMesh);
-
-    const sideRailGeo = sharedSideRailGeo;
-    const sideRailMat = sharedRimMat;
-    [-2.9, 2.9].forEach((rx) => {
-      const sr = new THREE.Mesh(sideRailGeo, sideRailMat);
-      sr.position.set(rx, 0.1, 0);
-      padGroup.add(sr);
-    });
-
-    worldGroup.add(padGroup);
   });
 
   // Also place glowing Speed-Up Chevron Pads directly along ALL skinny shortcut tracks!
@@ -1533,6 +1609,7 @@ function buildOpenEdgeHazardStripes(course) {
     for (let i = 0; i < N; i++) {
       const e = kindFn(infos[i]);
       if (e && e.edge < 0 && infos[i].isSplit && isInDrawbridgeGap(course, i / N)) { flush(); continue; }
+      if (e && infos[i].isSplit && isInRoadGap(course, i / N, e.edge < 0 ? -1 : 1)) { flush(); continue; }
       if (!e) { flush(); continue; }
       const f = state.trackFrames[i];
       const innerLat = e.edge + e.inward * STRIPE_W;

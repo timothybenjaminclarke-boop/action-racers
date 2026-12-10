@@ -622,6 +622,10 @@
   border: 2.5px solid var(--ink);
 }
 
+.hud-gp-pill.ghost-ahead {
+  background: #69f0ae; /* green while you're ahead of the record ghost */
+}
+
 .unlock-banner {
   margin: 10px 0 12px;
   padding: 10px 14px;

@@ -60,7 +60,8 @@ export function buildMonorail(course) {
 
   // --- Elevated beam along the straight ---
   const beamPts = [];
-  for (let u = mono.startU - 0.008; u <= mono.endU + 0.008; u += 0.002) beamPts.push(beamPoint(mono, u, -1.2));
+  const beamEndU = mono.endU + 0.002 + 10 / (state.TRACK_LENGTH || 2500); // ends inside the tunnel
+  for (let u = mono.startU - 0.008; u <= beamEndU; u += 0.002) beamPts.push(beamPoint(mono, u, -1.2));
   const beamCurve = new THREE.CatmullRomCurve3(beamPts);
   const beam = new THREE.Mesh(new THREE.TubeGeometry(beamCurve, beamPts.length * 2, 1.3, 8, false), white);
   attachInkOutline(beam, 0.12);
@@ -191,7 +192,10 @@ export function updateMonorail(dt, time) {
     }
     const centerU = span.noseU - ((k + 0.5) * M.carLen) / L;
     // Hidden inside the station before emerging, and inside the tunnel after the portal
-    if (centerU < mono.startU || centerU > mono.endU + 0.002) {
+    // Emerge from the station mouth / disappear into the tunnel mouth: a car shows while any part of
+    // it is outside (the half still inside is hidden by the building itself)
+    const halfCarU = (M.carLen * 0.5) / L;
+    if (centerU < mono.startU - 0.002 - halfCarU || centerU > mono.endU + 0.002 + halfCarU) {
       car.visible = false;
       return;
     }

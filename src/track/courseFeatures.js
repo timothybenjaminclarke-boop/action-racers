@@ -17,6 +17,7 @@ import {
   getRoadDeckInfo,
   sampleTrack,
   makeTrackQuaternion,
+  buildRoadDecalGeometry,
 } from './trackEngine.js';
 import { buildDrawbridge } from './drawbridge.js';
 import { buildThermals } from './thermals.js';
@@ -593,7 +594,7 @@ export function buildCourseFeatures(course) {
 
   // 12. FORTRESS KRYPTONITE TROUGH FISSURES (Incentivizes carving high up the glacier half-pipe walls!)
   if (course.kryptoniteFissures) {
-    const fisMat = new THREE.MeshBasicMaterial({ color: PALETTE.emerald, transparent: true, opacity: 0.72, side: THREE.DoubleSide });
+    const fisMat = new THREE.MeshBasicMaterial({ color: PALETTE.emerald, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
     const shardMat = toonMat(PALETTE.emerald, { emissive: 0x00c853, emissiveIntensity: 0.7 });
     course.kryptoniteFissures.forEach((kf) => {
       const f = sampleTrack(kf.u);
@@ -602,13 +603,15 @@ export function buildCourseFeatures(course) {
       g.quaternion.copy(makeTrackQuaternion(f));
 
       const r = kf.radius || 4.2;
-      const pool = new THREE.Mesh(new THREE.CircleGeometry(r, 18), fisMat);
-      pool.rotation.x = -Math.PI / 2;
-      pool.position.y = 0.42;
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.24, 6, 20), new THREE.MeshBasicMaterial({ color: 0xb9f6ca }));
-      ring.rotation.x = Math.PI / 2;
-      ring.position.y = 0.48;
-      g.add(pool, ring);
+      // Pool + rim follow the curved half-pipe floor instead of a flat disc floating over it
+      const pool = new THREE.Mesh(buildRoadDecalGeometry(course, kf.u, kf.lat, r, r, 0.08, { rows: 6, cols: 4, disc: true }), fisMat);
+      pool.renderOrder = 1;
+      worldGroup.add(pool);
+      const rimMat = new THREE.MeshBasicMaterial({ color: 0xb9f6ca, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+      const rimOuter = buildRoadDecalGeometry(course, kf.u, kf.lat, r + 0.25, r + 0.25, 0.1, { rows: 6, cols: 5, disc: true });
+      const ring = new THREE.Mesh(rimOuter, rimMat);
+      ring.renderOrder = 0;
+      worldGroup.add(ring);
       for (let s = 0; s < 3; s++) {
         const ang = (s / 3) * Math.PI * 2;
         const cr = new THREE.Mesh(new THREE.OctahedronGeometry(0.65, 0), shardMat);

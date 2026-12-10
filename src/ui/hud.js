@@ -12,6 +12,7 @@ import { getMaelstromHud } from '../track/maelstrom.js';
 import { getFoundryHud } from '../track/foundry.js';
 import { getDreadnoughtHud } from '../track/dreadnought.js';
 import { getRooftopsHud } from '../track/rooftops.js';
+import { getTTGhostGap, hasTTGhost } from '../gameplay/ttGhost.js';
 import { getCarnivalBeatPhase } from '../track/carnival.js';
 import { getMonorailHud } from '../track/monorail.js';
 import { getStormHud } from '../track/storm.js';
@@ -323,7 +324,22 @@ export function updateIntroCoachHUD(primary) {
   });
 }
 
+let _ghostHudT = 0;
+function updateGhostGapHUD(dt) {
+  if (!isTimeTrial() || !state.currentCourse || !hasTTGhost()) return;
+  _ghostHudT -= dt;
+  if (_ghostHudT > 0) return;
+  _ghostHudT = 0.2;
+  const pb = state.progress.bestTimes?.[state.currentCourse.id];
+  const gap = getTTGhostGap();
+  const gapStr = gap === null ? '' : ` • GHOST ${gap > 0 ? '+' : '−'}${Math.abs(gap).toFixed(2)}s`;
+  dom.hudGpEl.hidden = false;
+  dom.hudGpEl.textContent = `${pb ? `⏱ PB ${formatTime(pb.total)}` : '⏱ TIME TRIAL'}${gapStr}`;
+  dom.hudGpEl.classList.toggle('ghost-ahead', gap !== null && gap < 0);
+}
+
 export function updateHUD(dt, getSortedRacersFn) {
+  updateGhostGapHUD(dt);
   const primary = getLocalPrimaryRacer();
   if (!primary) return;
 

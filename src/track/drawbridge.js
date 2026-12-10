@@ -182,6 +182,9 @@ export function buildDrawbridge(course) {
     const towerH = 74;
     const g = new THREE.Group();
     g.position.set(base.x, 4, base.z);
+    // Square the tower to the road so the clock face sits flush on its front wall
+    const towardFlat = f.tan.clone().setY(0).normalize().negate();
+    g.rotation.y = Math.atan2(towardFlat.x, towardFlat.z);
     const body = new THREE.Mesh(new THREE.BoxGeometry(16, towerH, 16), brickMat);
     body.position.y = towerH * 0.5;
     attachInkOutline(body, 0.4);
@@ -241,8 +244,10 @@ export function buildDrawbridge(course) {
   };
 }
 
+// Counts every car that is exempt from the bollards (from the funnel start), so the leaves never
+// lift under a car that's still on its way to the gap
 function isOnBridgeStretch(db, r) {
-  return r.lat < 0 && r.u >= db.armU - 0.002 && r.u <= db.gapU + db.gapHalfU + 0.003;
+  return r.lat < 0 && r.u >= db.funnelStartU && r.u <= db.gapU + db.gapHalfU + 0.003;
 }
 
 /** Animate the bridge and steer AI. Call once per frame with the shared race clock. */
@@ -338,6 +343,7 @@ export function updateDrawbridge(dt, time) {
       if (approaching && r.dbChoiceCycle !== cycle) {
         r.dbChoiceCycle = cycle;
         r.aiSplitChoice = Math.random() < 0.7 ? -1 : 1;
+        r.aiSplitHold = 4; // keep this choice; the generic lane shuffle must not undo it
       }
     }
   }

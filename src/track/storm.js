@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { state, getLocalPrimaryRacer, isLocal2P } from '../state/gameState.js';
 import { worldGroup, scene, camera, cameraP2, renderer, skyMat, P1_ONLY_LAYER, P2_ONLY_LAYER } from '../rendering/scene.js';
 import { getPuddleTexture, getStormSky, getOceanTexture } from '../rendering/textures.js';
-import { sampleTrack, makeTrackQuaternion } from './trackEngine.js';
+import { buildRoadDecalGeometry } from './trackEngine.js';
 import { weatherForLap, onPuddle, puddleBoostSec } from '../utils/stormMath.js';
 
 // =====================================================================================
@@ -28,22 +28,18 @@ export function buildStorm(course) {
 
   // Puddle decals: one storm version and one dawn version per puddle, toggled with the weather
   const puddles = course.puddles.map((p) => {
-    const f = sampleTrack(p.u);
     const make = (kind) => {
+      // Follows the road surface; v runs back -> front so the chevrons point the way you drive
       const mesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(p.halfW * 2, p.halfLen * 2),
+        buildRoadDecalGeometry(course, p.u, p.lat, p.halfLen, p.halfW, 0.06, { rows: 10, cols: 3 }),
         new THREE.MeshBasicMaterial({
           map: getPuddleTexture(kind), transparent: true, depthWrite: false,
           polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
         })
       );
-      mesh.rotation.x = -Math.PI / 2;
-      const g = new THREE.Group();
-      g.position.copy(f.pos).addScaledVector(f.right, p.lat).addScaledVector(f.up, 0.1);
-      g.quaternion.copy(makeTrackQuaternion(f));
+      mesh.renderOrder = 1;
       mesh.layers.disableAll();
-      g.add(mesh);
-      worldGroup.add(g);
+      worldGroup.add(mesh);
       return mesh;
     };
     return { def: p, stormMesh: make('storm'), dawnMesh: make('dawn') };
