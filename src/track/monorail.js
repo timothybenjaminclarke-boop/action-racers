@@ -101,14 +101,15 @@ export function buildMonorail(course) {
     const w = 16;
     const bottom = mono.height - 1.5;
     const h = 12;
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, isStation ? 26 : 12), isStation ? white : dark);
-    body.position.set(0, bottom + h / 2, isStation ? -13 : 6);
+    // Tunnel is deeper than one 19.3 m train car, so a car never pokes out of its back face
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, isStation ? 26 : 22), isStation ? white : dark);
+    body.position.set(0, bottom + h / 2, isStation ? -13 : 11);
     attachInkOutline(body, 0.2);
-    const underside = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, 0.5, isStation ? 26.2 : 12.2), teal);
-    underside.position.set(0, bottom - 0.2, isStation ? -13 : 6);
+    const underside = new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, 0.5, isStation ? 26.2 : 22.2), teal);
+    underside.position.set(0, bottom - 0.2, isStation ? -13 : 11);
     g.add(underside);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 8, 1.2, isStation ? 30 : 16), tangerine);
-    roof.position.set(0, bottom + h + 0.6, isStation ? -13 : 6);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 8, 1.2, isStation ? 30 : 26), tangerine);
+    roof.position.set(0, bottom + h + 0.6, isStation ? -13 : 11);
     roof.rotation.x = isStation ? 0.08 : 0;
     attachInkOutline(roof, 0.12);
     const mouth = new THREE.Mesh(new THREE.BoxGeometry(8, 7, 0.4), new THREE.MeshBasicMaterial({ color: 0x05070f }));

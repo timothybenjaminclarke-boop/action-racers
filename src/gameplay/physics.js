@@ -3128,7 +3128,11 @@ export function resolveCarCollisions(isCutscene = false) {
     const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
     const fwdTan = dir * cosY;
     const fwdRight = dir * sinY;
+    // Use the PHYSICS position: worldPos also carries the visual-only bump/fall offsets, and
+    // measuring overlap from those made later passes push the cars apart again (~3x too far)
     return r.worldPos.clone()
+      .addScaledVector(f.right, -((r.bumpVisLat || 0) + (r.visLat || 0)))
+      .addScaledVector(f.tan, -(r.bumpVisAlong || 0))
       .addScaledVector(f.tan, dims.centerZ * fwdTan)
       .addScaledVector(f.right, dims.centerZ * fwdRight);
   }
@@ -3201,7 +3205,8 @@ export function resolveCarCollisions(isCutscene = false) {
           const pdz = a.prevWorldPos.z - b.prevWorldPos.z;
           const prevDAlong = pdx * f.tan.x + pdy * f.tan.y + pdz * f.tan.z;
           const prevDLat = pdx * f.right.x + pdy * f.right.y + pdz * f.right.z;
-          if (Math.abs(prevDLat) < pairLat * 1.15 && Math.abs(prevDAlong) < 28 && prevDAlong * dAlong < 0) {
+          // A real swap of front/back (not floating-point noise around zero for side-by-side cars)
+          if (Math.abs(prevDLat) < pairLat * 1.15 && Math.abs(prevDAlong) < 28 && Math.abs(prevDAlong) > 0.3 && Math.abs(dAlong) > 0.05 && prevDAlong * dAlong < 0) {
             sweptTunnel = true;
             preAlongSign = prevDAlong >= 0 ? 1 : -1;
           }
