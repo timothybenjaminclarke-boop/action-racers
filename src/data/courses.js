@@ -1164,9 +1164,7 @@ export const COURSES = [
     ],
     boostPads: [
       { u: 0.048, lat: 0 },
-      { u: 0.2175, lat: 0 },
-      { u: 0.29, lat: 15.5 },
-      { u: 0.735, lat: -15.5 },
+      { u: 0.2175, lat: 0 }, // no pads on the service lanes: the express corridor (behind the door) is the fast way
       { u: 0.952, lat: 0 }
     ],
     itemRows: [0.109, 0.28, 0.44, 0.60, 0.74, 0.93]

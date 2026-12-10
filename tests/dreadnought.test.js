@@ -81,12 +81,11 @@ describe('Dreadnought Run layout', () => {
     }
   });
 
-  it('service-lane pads are on the side without a door', () => {
+  it('no boost pads on the forks, so the express corridor (mag-rails) stays the fast way', () => {
     for (const d of D.doors) {
       const sp = course.splits[d.splitIdx];
-      const pads = course.boostPads.filter((p) => inZone(sp, p.u) >= 0);
-      expect(pads.length).toBeGreaterThan(0);
-      for (const p of pads) expect(Math.sign(p.lat)).toBe(-d.side);
+      expect(course.boostPads.filter((p) => inZone(sp, p.u) >= 0)).toHaveLength(0);
+      expect(d.railBonus).toBeGreaterThan(0);
     }
   });
 
