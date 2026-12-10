@@ -230,7 +230,8 @@ export function findLandingDeckAt(pos, hintU, allowShortcut = true, allowJumpDec
             bestHit = {
               kind: 'main',
               u: refinedU,
-              lat: THREE.MathUtils.clamp(lat, dk.min + 0.35, dk.max - 0.35),
+              // Keep the whole car (half-width ~1.55 m) inside the rails, not just its centre
+              lat: THREE.MathUtils.clamp(lat, dk.min + 1.7, dk.max - 1.7),
               elev: dk.elev,
               frame: f
             };
@@ -1404,7 +1405,8 @@ export function updateRacerTransform(r, dt) {
   const info = getRoadDeckInfo(r.u);
   let targetElev = info.leftDeck.elev;
   if (info.isSplit && r.lat > 0 && info.rightDeck) targetElev = info.rightDeck.elev;
-  const pipe = info.isSplit ? { elev: 0, bankAngle: 0, wallFrac: 0 } : getHalfPipeProfile(r.u, r.lat);
+  const drawnLat = r.lat + (r.visLat || 0) + (r.bumpVisLat || 0);
+  const pipe = info.isSplit ? { elev: 0, bankAngle: 0, wallFrac: 0 } : getHalfPipeProfile(r.u, drawnLat);
   targetElev += pipe.elev;
   // Lock flush to the road surface on smooth ramps so fast cars NEVER sink through or float above the deck!
   const elevDelta = Math.abs(targetElev - (r.deckElev || 0));
@@ -2330,6 +2332,7 @@ export function updateCourseFeatures(dt, time) {
   // Check feature interactions for every active racer
   for (const r of state.racers) {
     if (r.featureCooldown > 0) r.featureCooldown = Math.max(0, r.featureCooldown - dt);
+    if (r.rockCooldown > 0) r.rockCooldown = Math.max(0, r.rockCooldown - dt);
     if (r.lightningTimer > 0) {
       r.lightningTimer = Math.max(0, r.lightningTimer - dt);
       if (r.lightningTimer <= 0) r.lightningChain = 0;
@@ -2564,6 +2567,11 @@ export function updateCourseFeatures(dt, time) {
         if (du < 0.0045 && Math.abs(r.lat - ud.lat) < 4.5 && r.speed > 26) {
           r.featureCooldown = 1.4;
           r.padBoostTimer = Math.max(r.padBoostTimer, 1.0);
+          // Fly straight down the road: a car still mid lane-change (from the split just before)
+          // used to be flung sideways off the course
+          r.relYaw = 0;
+          r.latVel = 0;
+          r.driftSlip = 0;
           triggerAirborne(r, false, false, true);
           const uUp = (r.airUp && r.airUp.lengthSq() > 0.5) ? r.airUp : worldUp;
           const uV = r.fallVel.dot(uUp);
@@ -2625,7 +2633,7 @@ export function updateCourseFeatures(dt, time) {
     }
 
     // ASTEROID SLALOM: ROLLING MICRO-ASTEROIDS (Bump or Boost-Smash!)
-    if (r.featureCooldown <= 0 && state.courseFeatures.rollingAsteroids.length) {
+    if ((r.rockCooldown || 0) <= 0 && state.courseFeatures.rollingAsteroids.length) {
       for (const ra of state.courseFeatures.rollingAsteroids) {
         if (ra.respawnTimer > 0) continue;
         let du = Math.abs(r.u - ra.u);
@@ -2634,14 +2642,14 @@ export function updateCourseFeatures(dt, time) {
           if (r.isBoosting || r.shieldTimer > 0 || r.superOverdriveTimer > 0) {
             ra.respawnTimer = 5.5;
             ra.group.visible = false;
-            r.featureCooldown = 0.65;
+            r.rockCooldown = 0.65;
             r.nitro = Math.min(100, r.nitro + 16);
             if (isLocalHumanRacer(r)) {
               sound.playImpact(0.5);
               spawnComicBubble('ROCK SMASH!', r.worldPos, 'boost', 1.1);
             }
           } else {
-            r.featureCooldown = 1.1;
+            r.rockCooldown = 1.1;
             r.speed = Math.max(22, r.speed * 0.68);
             r.lat += (r.lat >= ra.lat ? 1 : -1) * 3.0;
             if (isLocalHumanRacer(r)) {

@@ -94,7 +94,8 @@ export function underPiston(p, lat, overlap = 0.6) {
 export function crushes(p, time, u, lat) {
   if (inZone(p, u) < 0 || !underPiston(p, lat)) return false;
   const ph = pistonPhase(p, time);
-  return ph.phase === 'slam' && ph.drop > 0.6;
+  // Slamming down, or still low on the way back up: either way you can't drive through it
+  return (ph.phase === 'slam' || ph.phase === 'rise') && ph.drop > 0.6;
 }
 
 /** Seconds until this piston next starts crushing (0 if it is crushing now). */
@@ -116,7 +117,7 @@ export function safeSideForWindow(pistons, arrive, leave) {
     let firstCrush = Infinity;
     for (let t = arrive; t <= leave + 1e-6; t += 0.04) {
       const ph = pistonPhase(p, t);
-      if (ph.phase === 'slam' && ph.drop > 0.6) { firstCrush = t; break; }
+      if ((ph.phase === 'slam' || ph.phase === 'rise') && ph.drop > 0.6) { firstCrush = t; break; }
     }
     // Clear for the whole window wins; otherwise the later the crush, the better
     const score = firstCrush === Infinity ? 1e6 + secondsUntilSlam(p, leave) : firstCrush;

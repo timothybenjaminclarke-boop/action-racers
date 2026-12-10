@@ -517,18 +517,28 @@ export function buildTrackGeometry(course) {
     const lb1 = lt1.clone().addScaledVector(f1.up, -deckDepth);
     const rb1 = rt1.clone().addScaledVector(f1.up, -deckDepth);
 
-    // Top road quad
-    roadPos.push(
-      lt0.x, lt0.y, lt0.z, rt0.x, rt0.y, rt0.z,
-      lt1.x, lt1.y, lt1.z, rt1.x, rt1.y, rt1.z
-    );
-    roadNorm.push(
-      f0.up.x, f0.up.y, f0.up.z, f0.up.x, f0.up.y, f0.up.z,
-      f1.up.x, f1.up.y, f1.up.z, f1.up.x, f1.up.y, f1.up.z
-    );
-    roadUV.push(0, v0, 1, v0, 0, v1, 1, v1);
-    roadIdx.push(rVert, rVert + 1, rVert + 2, rVert + 1, rVert + 3, rVert + 2);
-    rVert += 4;
+    // Top road surface in 4 strips across the width: one big quad (2 triangles) sagged up to 0.6 m
+    // away from the smooth surface cars drive on wherever the road rolls (corkscrews, banking)
+    const STRIPS = 4;
+    for (let k = 0; k < STRIPS; k++) {
+      const a = k / STRIPS;
+      const b = (k + 1) / STRIPS;
+      const p00 = lt0.clone().lerp(rt0, a);
+      const p01 = lt0.clone().lerp(rt0, b);
+      const p10 = lt1.clone().lerp(rt1, a);
+      const p11 = lt1.clone().lerp(rt1, b);
+      roadPos.push(
+        p00.x, p00.y, p00.z, p01.x, p01.y, p01.z,
+        p10.x, p10.y, p10.z, p11.x, p11.y, p11.z
+      );
+      roadNorm.push(
+        f0.up.x, f0.up.y, f0.up.z, f0.up.x, f0.up.y, f0.up.z,
+        f1.up.x, f1.up.y, f1.up.z, f1.up.x, f1.up.y, f1.up.z
+      );
+      roadUV.push(a, v0, b, v0, a, v1, b, v1);
+      roadIdx.push(rVert, rVert + 1, rVert + 2, rVert + 1, rVert + 3, rVert + 2);
+      rVert += 4;
+    }
 
     // Under-deck box (left, bottom, right)
     underPos.push(
