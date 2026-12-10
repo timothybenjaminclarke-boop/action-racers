@@ -702,6 +702,11 @@ export function buildTrackGeometry(course) {
     if (course.crossoverJumps) {
       for (const j of course.crossoverJumps) {
         if (u >= j.takeoffU - 0.02 && u <= j.landU + 0.03) return true;
+        // ...and the road passing underneath the gap
+        if (f) {
+          const g = sampleTrack((j.gapStart + j.gapEnd) / 2).pos;
+          if (Math.hypot(f.pos.x - g.x, f.pos.z - g.z) < 45) return true;
+        }
       }
     }
     if (course.hydroTunnels) {

@@ -84,9 +84,10 @@ export function pistonPhase(p, time) {
   return { phase: 'idle', drop: 0, t: 0 };
 }
 
-/** Lateral footprint: the piston's half of the road, leaving a 2 m safe strip in the middle. */
-export function underPiston(p, lat, safeHalf = 1.0) {
-  return lat * p.side > safeHalf;
+/** Lateral footprint: the piston's half of the road, overlapping the middle a little, so there is
+ *  no safe centre line: you have to pick a side. */
+export function underPiston(p, lat, overlap = 0.6) {
+  return lat * p.side > -overlap;
 }
 
 /** True when a car at (u, lat) gets crushed at this moment. */
@@ -102,6 +103,29 @@ export function secondsUntilSlam(p, time) {
   const tc = wrap01((time - (p.offset || 0)) / p.period) * p.period;
   if (tc >= T.warn && tc < T.warn + T.slam) return 0;
   return tc < T.warn ? T.warn - tc : p.period - tc + T.warn;
+}
+
+/**
+ * Which side (-1 / +1) stays clear for the whole time the car is under the pistons
+ * (arrive .. leave, in race-clock seconds). Falls back to the side whose slam comes latest.
+ */
+export function safeSideForWindow(pistons, arrive, leave) {
+  let best = null;
+  let bestScore = -Infinity;
+  for (const p of pistons) {
+    let firstCrush = Infinity;
+    for (let t = arrive; t <= leave + 1e-6; t += 0.04) {
+      const ph = pistonPhase(p, t);
+      if (ph.phase === 'slam' && ph.drop > 0.6) { firstCrush = t; break; }
+    }
+    // Clear for the whole window wins; otherwise the later the crush, the better
+    const score = firstCrush === Infinity ? 1e6 + secondsUntilSlam(p, leave) : firstCrush;
+    if (score > bestScore) {
+      bestScore = score;
+      best = p.side;
+    }
+  }
+  return best;
 }
 
 /** Which side (-1 / +1) is safer to be on at `time`, given the pistons over one landing. */

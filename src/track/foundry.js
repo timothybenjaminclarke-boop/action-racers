@@ -27,7 +27,7 @@ import {
   landingGrade,
   pistonPhase,
   crushes,
-  saferSide,
+  safeSideForWindow,
   conveyorPush,
   onSlag,
 } from '../utils/foundryMath.js';
@@ -201,7 +201,7 @@ export function buildFoundry(course) {
 
   F.lavaTex = makeLavaTexture();
   F.lavaTex.repeat.set(1, 1);
-  const lavaMat = new THREE.MeshBasicMaterial({ map: F.lavaTex, color: 0xffffff });
+  const lavaMat = new THREE.MeshBasicMaterial({ map: F.lavaTex, color: 0xffffff, side: THREE.DoubleSide });
   const stripeTex = makeStripeTexture();
   stripeTex.repeat.set(6, 1);
   const stripeMat = new THREE.MeshBasicMaterial({ map: stripeTex });
@@ -221,12 +221,16 @@ export function buildFoundry(course) {
     lipAt(j.gapStart - 0.0005, -0.12);
     lipAt(j.gapEnd + 0.0005, 0.12);
     const kf = sampleTrack(j.takeoffU);
-    const kicker = new THREE.Mesh(new THREE.BoxGeometry(course.width - 1, 1.1, 9), toonMat(0x4a3b33));
-    kicker.position.copy(kf.pos).addScaledVector(kf.up, 0.1);
-    kicker.quaternion.copy(makeTrackQuaternion(kf));
-    kicker.rotateX(-0.11);
-    worldGroup.add(kicker);
-    attachInkOutline(kicker, 0.12);
+    // Launch plate: flush hazard stripes the car drives over (the lift itself starts here)
+    const plateTex = makeStripeTexture(course.theme === 'foundry' ? '#ffab00' : '#00e5ff', '#151515');
+    plateTex.repeat.set(5, 1);
+    const kicker = new THREE.Mesh(new THREE.PlaneGeometry(course.width - 1, 6), decalMat(plateTex));
+    kicker.rotation.x = -Math.PI / 2;
+    const kg = new THREE.Group();
+    kg.position.copy(kf.pos).addScaledVector(kf.up, 0.09);
+    kg.quaternion.copy(makeTrackQuaternion(kf));
+    kg.add(kicker);
+    worldGroup.add(kg);
 
     // "Line it up" chevrons down the middle before the ramp
     buildRibbon(j.takeoffU - 0.022, j.takeoffU - 0.002, -3, 3, 0.08,
@@ -256,13 +260,13 @@ export function buildFoundry(course) {
     g.quaternion.copy(makeTrackQuaternion(f));
     worldGroup.add(g);
     // Local frame: +x = left of road (makeTrackQuaternion uses -right), +y up, +z forward
-    const lx = -p.side * (halfW / 2);
+    const lx = -p.side * (halfW / 2 - 0.3);
     const beam = new THREE.Mesh(new THREE.BoxGeometry(halfW + 3, 2.2, 4), frameMat);
     beam.position.set(lx, PISTON_REST + 9, 0);
     const postOuter = new THREE.Mesh(new THREE.BoxGeometry(2, PISTON_REST + 10, 2), frameMat);
     postOuter.position.set(-p.side * (halfW + 1.6), (PISTON_REST + 10) / 2, 0);
     const rod = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 1, 10), toonMat(0xb0a49a));
-    const block = new THREE.Mesh(new THREE.BoxGeometry(halfW - 1.4, 5, Math.min(len, 34)), blockMat);
+    const block = new THREE.Mesh(new THREE.BoxGeometry(halfW + 0.2, 5, Math.min(len, 34)), blockMat);
     const plateMat = new THREE.MeshBasicMaterial({ color: 0x331000 });
     const plate = new THREE.Mesh(new THREE.BoxGeometry(halfW - 1.2, 0.4, Math.min(len, 34) + 0.2), plateMat);
     plate.position.y = -2.6;
@@ -282,7 +286,7 @@ export function buildFoundry(course) {
   // Conveyor belts (full road width, arrows scroll sideways)
   F.conveyors = (course.conveyors || []).map((c) => {
     const tex = makeConveyorTexture();
-    tex.repeat.set(2, 1);
+    tex.repeat.set(2 * Math.sign(c.dir || 1), 1); // mirrored for belts pushing left
     const mesh = buildRibbon(c.start, c.end, -halfW + 0.3, halfW - 0.3, 0.07, decalMat(tex), 1 / 7);
     return { def: c, tex, mesh };
   });
@@ -424,7 +428,7 @@ export function applyFoundryToRacer(r, dt) {
     const p = jumpProgress(J.def, r.u);
     if (p < 0 || p >= 0.995) {
       let grade = landingGrade(isAnyHumanRacer(r) ? r.relYaw : (r.relYaw || 0) * 0.5);
-      if (grade === 'clean' && r.speed < 40) grade = 'ok'; // scraped a wall on the way over
+      if (grade === 'clean' && r.speed < (r.jumpStartSpeed || 0) * 0.88) grade = 'ok'; // scraped a wall on the way over
       endJump(r);
       onLanding(r, grade);
     } else {
@@ -438,6 +442,7 @@ export function applyFoundryToRacer(r, dt) {
       if (J.def.side && (r.lat || 0) * J.def.side <= 0) continue; // lane-only hop (Rooftops)
       if (crossesTakeoff(J.def, prevU, r.u)) {
         r.foundryJumpIdx = J.idx;
+        r.jumpStartSpeed = Math.max(30, r.speed);
         r.isDrifting = false;
         r.driftCharge = 0;
         r.driftTier = 0;
@@ -537,14 +542,16 @@ export function getFoundryAiTarget(r) {
   for (const [start, list] of groups) {
     const ahead = wrap01(start - r.u);
     if (ahead < 0.07 || inZone(list[0], r.u) >= 0) {
-      const eta = inZone(list[0], r.u) >= 0 ? 0 : (ahead * L) / Math.max(20, r.speed || 40);
+      const v = Math.max(20, r.speed || 40);
+      const eta = inZone(list[0], r.u) >= 0 ? 0 : (ahead * L) / v;
+      const under = (wrap01(list[0].end - list[0].start) * L) / v;
       // Weaker drivers sometimes misjudge the timing (decided once per landing per lap)
       const key = `${r.lap}-${start}`;
       if (r.foundryGambleKey !== key) {
         r.foundryGambleKey = key;
         r.foundryGamble = Math.random() < (1 - (r.aiSkill || 0.92)) * 2.2 ? (Math.random() < 0.5 ? -1 : 1) : 0;
       }
-      const side = r.foundryGamble || saferSide(list, raceClock() + eta);
+      const side = r.foundryGamble || safeSideForWindow(list, raceClock() + eta, raceClock() + eta + under);
       return side * (halfW * 0.5);
     }
   }
@@ -571,15 +578,22 @@ export function getFoundryHud(r) {
   const F = state.courseFeatures.foundry;
   if (!F || !r) return null;
   const course = state.currentCourse;
-  if (r.foundryJumpIdx >= 0) {
-    const J = F.jumps[r.foundryJumpIdx];
-    const guarded = F.pistons.filter((P) => Math.abs(du(P.def.start, J.def.landU)) < 0.01).map((P) => P.def);
-    if (guarded.length) {
-      const side = saferSide(guarded, raceClock() + 0.8);
+  // Pistons ahead (in the air or already under them): advise the side that stays clear the whole way
+  {
+    const L = state.TRACK_LENGTH || 2400;
+    const v = Math.max(20, r.speed || 40);
+    for (const P of F.pistons) {
+      const ahead = wrap01(P.def.start - r.u);
+      const inside = inZone(P.def, r.u) >= 0;
+      if (!inside && !(r.foundryJumpIdx >= 0 && ahead < 0.06)) continue;
+      const list = F.pistons.filter((Q) => Q.def.start === P.def.start).map((Q) => Q.def);
+      const arrive = raceClock() + (inside ? 0 : (ahead * L) / v);
+      const leave = raceClock() + (wrap01(P.def.end - r.u) * L) / v;
+      const side = safeSideForWindow(list, arrive, leave);
       return { val: side < 0 ? '◄ LAND LEFT • PISTONS' : 'LAND RIGHT ► • PISTONS', hot: false, warn: true };
     }
-    return { val: 'AIRBORNE • LAND STRAIGHT', hot: true, warn: false };
   }
+  if (r.foundryJumpIdx >= 0) return { val: 'AIRBORNE • LAND STRAIGHT', hot: true, warn: false };
   if (getCoursePhysicsTag(r) === 'SLAG') return { val: 'SLAG! NO GRIP', hot: false, warn: true };
   for (const c of F.conveyors) {
     if (inZone(c.def, r.u) >= 0) return { val: c.def.dir > 0 ? 'CONVEYOR ► PUSHING' : '◄ CONVEYOR PUSHING', hot: false, warn: false };

@@ -149,8 +149,9 @@ function ribbon(u0, u1, latFn, rise, mat, vPerM) {
     const f = frames[i];
     if (k > 0) dist += f.pos.distanceTo(frames[(i0 + k - 1) % N].pos);
     const [a, b] = latFn(i / N);
+    const h = typeof rise === 'function' ? rise(i / N) : rise;
     for (const lat of [a, b]) {
-      _v.copy(f.pos).addScaledVector(f.right, lat).addScaledVector(f.up, rise);
+      _v.copy(f.pos).addScaledVector(f.right, lat).addScaledVector(f.up, h);
       pos.push(_v.x, _v.y, _v.z);
     }
     uv.push(0, dist * vPerM, 1, dist * vPerM);
@@ -169,7 +170,7 @@ function ribbon(u0, u1, latFn, rise, mat, vPerM) {
 }
 
 /** One hull segment: left wall, right wall and a ceiling panel between samples i0..i1. */
-function buildHullSegment(i0, i1, wallMat, ceilMat, heightAt) {
+function buildHullSegment(i0, i1, wallMat, ceilMat, heightAt, padAt) {
   const frames = state.trackFrames;
   const N = frames.length;
   const wallPos = [];
@@ -185,8 +186,9 @@ function buildHullSegment(i0, i1, wallMat, ceilMat, heightAt) {
     const u = (i % N) / N;
     const { left, right } = deckBounds(u);
     const H = heightAt(u);
-    const L0 = _v.copy(f.pos).addScaledVector(f.right, left - 2.5).clone();
-    const R0 = _v2.copy(f.pos).addScaledVector(f.right, right + 2.5).clone();
+    const pad = padAt(u);
+    const L0 = _v.copy(f.pos).addScaledVector(f.right, left - pad).clone();
+    const R0 = _v2.copy(f.pos).addScaledVector(f.right, right + pad).clone();
     const L1 = L0.clone().addScaledVector(f.up, H);
     const R1 = R0.clone().addScaledVector(f.up, H);
     const v = dist / 14;
@@ -246,11 +248,14 @@ export function buildDreadnought(course) {
   D.wallMat = new THREE.MeshLambertMaterial({ map: wallTex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide });
   D.ceilMat = new THREE.MeshLambertMaterial({ map: ceilTex, side: THREE.DoubleSide });
   const heightAt = (u) => (inZone(D0.hangar, u) >= 0 ? HANGAR_H : HULL_H);
+  // Wider bays so parked fighters and reactor columns sit inside the hull, off the road
+  const padAt = (u) => (inZone(D0.hangar, u) >= 0 ? 13 : (inZone(D0.zeroG, u) >= 0 ? 9 : 2.5));
+  D.padAt = padAt;
   const i0 = Math.floor(D0.hull.start * N);
   const i1 = Math.floor(D0.hull.end * N);
   let seg = 0;
   for (let i = i0; i < i1; i += SEG_SAMPLES) {
-    const s = buildHullSegment(i, Math.min(i1, i + SEG_SAMPLES), D.wallMat, D.ceilMat, heightAt);
+    const s = buildHullSegment(i, Math.min(i1, i + SEG_SAMPLES), D.wallMat, D.ceilMat, heightAt, padAt);
     // Deterministic pattern of plates that are blown away on lap 3 (never over the doors)
     const u = i / N;
     const nearDoor = D0.doors.some((d) => Math.abs(du(u, d.u)) < 0.02);
@@ -262,7 +267,7 @@ export function buildDreadnought(course) {
 
   // Red alert light strip along the ceiling
   D.alertMat = new THREE.MeshBasicMaterial({ color: 0xff1744, transparent: true, opacity: 0.9, side: THREE.DoubleSide });
-  ribbon(D0.hull.start, D0.hull.end, () => [-0.35, 0.35], HULL_H - 0.3, D.alertMat, 1 / 20);
+  ribbon(D0.hull.start, D0.hull.end, () => [-0.35, 0.35], (u) => heightAt(u) - 0.3, D.alertMat, 1 / 20);
 
   // --- Blast doors + mag-rails on the express corridor ---
   const doorTex = makeDoorTexture();
@@ -325,10 +330,11 @@ export function buildDreadnought(course) {
       const u = wrap01(tw.start + (n + 0.5) * wrap01(tw.end - tw.start) / count);
       for (const side of [-1, 1]) {
         const g = new THREE.Group();
-        const slab = new THREE.Mesh(new THREE.BoxGeometry(halfW, 7, len / count - 0.4), panelMat);
-        slab.position.x = -side * halfW / 2; // grows outward from its inner face
-        const edge = new THREE.Mesh(new THREE.BoxGeometry(0.4, 7.2, len / count - 0.3), stripeMat);
-        g.add(slab, edge);
+        // Unit-wide slab, stretched every frame to fill from the moving wall face out to the hull
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(1, 7, len / count - 0.4), panelMat);
+        const band = new THREE.Mesh(new THREE.BoxGeometry(1, 0.9, len / count - 0.3), stripeMat);
+        band.position.y = 3.1;
+        g.add(slab, band);
         attachInkOutline(slab, 0.12);
         worldGroup.add(g);
         panels.push({ g, u, side });
@@ -360,7 +366,7 @@ export function buildDreadnought(course) {
     const side = n % 2 ? 1 : -1;
     const mat = new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.85 });
     const core = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, HULL_H - 1, 16), mat);
-    core.position.copy(f.pos).addScaledVector(f.right, side * (halfW + 0.9)).addScaledVector(f.up, (HULL_H - 1) / 2);
+    core.position.copy(f.pos).addScaledVector(f.right, side * (halfW + 5.5)).addScaledVector(f.up, (HULL_H - 1) / 2);
     worldGroup.add(core);
     D.reactorMats.push(mat);
   }
@@ -413,6 +419,11 @@ export function updateDreadnought(dt) {
       const f = sampleTrack(p.u);
       p.g.position.copy(f.pos).addScaledVector(f.right, p.side * (half + 0.3)).addScaledVector(f.up, 3.5);
       p.g.quaternion.copy(makeTrackQuaternion(f));
+      const w = Math.max(0.3, halfW + 2.5 - (half + 0.3)); // never past the hull wall
+      for (const c of p.g.children) {
+        c.scale.x = w;
+        c.position.x = -p.side * w / 2; // local +x is road-left, so outward is -side
+      }
       p.g.children[1].material.color.setHex(st.phase === 'warn' && Math.sin(D.time * 18) > 0 ? 0xff1744 : 0xffab00);
     }
   }
@@ -551,6 +562,7 @@ export function getDreadnoughtHud(r) {
   const D = state.courseFeatures.dreadnought;
   if (!D || !r) return null;
   const t = raceClock();
+  if (inZone(D.def.zeroG, r.u) >= 0) return { val: 'ZERO-G • SMALL INPUTS', hot: false, warn: true };
   for (const door of D.doors) {
     const d = door.def;
     const sp = state.currentCourse.splits[d.splitIdx];

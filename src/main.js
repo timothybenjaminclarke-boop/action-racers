@@ -167,6 +167,7 @@ import { buildMaelstromDecor, getMaelstromEnginePitch, updateMaelstrom } from '.
 import { buildFoundryDecor, updateFoundry } from './track/foundry.js';
 import { updateDreadnought } from './track/dreadnought.js';
 import { updateRooftops } from './track/rooftops.js';
+import { updateDrawbridge } from './track/drawbridge.js';
 import { updateStorm, takeStormCaption } from './track/storm.js';
 import { sanitizeRoomCode } from './utils/protocol.js';
 import { getNextUnlockedCourseIdx } from './utils/progression.js';
@@ -1498,6 +1499,7 @@ function animate() {
     updateFoundry(dt);
     updateDreadnought(dt);
     updateRooftops(dt);
+    if (state.courseFeatures.drawbridge) updateDrawbridge(dt, state.totalTime || 0); // lamps/leaves before the race too
     for (const gp of state.courseFeatures.glideLaunchPads) {
       gp.arrows.forEach((a) => {
         const cycle = ((animTime * 1.55 + a.idx * 0.333) % 1);

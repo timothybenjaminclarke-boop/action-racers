@@ -37,7 +37,7 @@ export function buildStorm(course) {
           polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
         })
       );
-      mesh.rotation.x = -Math.PI / 2;
+      mesh.rotation.set(-Math.PI / 2, 0, Math.PI); // chevrons point in the direction of travel
       const g = new THREE.Group();
       g.position.copy(f.pos).addScaledVector(f.right, p.lat).addScaledVector(f.up, 0.1);
       g.quaternion.copy(makeTrackQuaternion(f));

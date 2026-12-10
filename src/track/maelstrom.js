@@ -243,6 +243,9 @@ export function buildMaelstrom(course) {
   }
   worldGroup.add(M.debris);
   M._obj = new THREE.Object3D();
+  // Exit tunnel samples: debris near the road where it passes under the funnel is hidden
+  M.tunnelPts = [];
+  for (let u = m.funnel.end - 0.01; u <= m.climb.start + 0.02; u += 0.002) M.tunnelPts.push(sampleTrack(u).pos.clone());
 
   // Tunnel arches under the whirlpool, amber gates up the climb
   M.tunnelArches = buildArches([0.672, 0.679, 0.686], 0x00e5ff, 16.5);
@@ -280,7 +283,11 @@ function updateDebris(M, dt) {
     d.spin += dt * 1.5;
     M._obj.position.set(c.x + Math.cos(d.a) * d.r, funnelY(d.r) + d.lift, c.z + Math.sin(d.a) * d.r);
     M._obj.rotation.set(d.spin, d.spin * 0.7, 0);
-    M._obj.scale.setScalar(d.size);
+    let nearRoad = false;
+    for (const p of M.tunnelPts) {
+      if (Math.abs(p.y - M._obj.position.y) < 14 && Math.hypot(p.x - M._obj.position.x, p.z - M._obj.position.z) < 22) { nearRoad = true; break; }
+    }
+    M._obj.scale.setScalar(nearRoad ? 0.0001 : d.size);
     M._obj.updateMatrix();
     M.debris.setMatrixAt(k, M._obj.matrix);
   }

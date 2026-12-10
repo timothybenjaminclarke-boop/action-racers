@@ -13,6 +13,7 @@ import {
   crushes,
   secondsUntilSlam,
   saferSide,
+  safeSideForWindow,
   conveyorPush,
   onSlag,
   PISTON_TIMING,
@@ -152,14 +153,26 @@ describe('Crossfire Foundry math', () => {
     expect(secondsUntilSlam(p, PISTON_TIMING.warn + 0.1)).toBe(0);
   });
 
-  it('crushes only on its own half, only while slamming, leaving a safe middle strip', () => {
+  it('crushes only on its own half and only while slamming; the centre line is not safe', () => {
     const p = { start: 0.5, end: 0.52, side: 1, period: 3.2, offset: 0 };
     const t = PISTON_TIMING.warn + 0.3;
     expect(crushes(p, t, 0.51, 6)).toBe(true);
     expect(crushes(p, t, 0.51, -6)).toBe(false);
-    expect(crushes(p, t, 0.51, 0)).toBe(false);
+    expect(crushes(p, t, 0.51, 0)).toBe(true);
     expect(crushes(p, 0.1, 0.51, 6)).toBe(false);
     expect(crushes(p, t, 0.55, 6)).toBe(false);
+  });
+
+  it('the advised side stays clear for the whole time under the pistons', () => {
+    const pair = course.pistons.slice(0, 2);
+    let crushed = 0;
+    for (let arrive = 0; arrive < 6.4; arrive += 0.1) {
+      const leave = arrive + 0.6;
+      const side = safeSideForWindow(pair, arrive, leave);
+      const p = pair.find((q) => q.side === side);
+      for (let t = arrive; t <= leave; t += 0.02) if (crushes(p, t, p.start + 0.005, side * 7)) { crushed++; break; }
+    }
+    expect(crushed).toBe(0);
   });
 
   it('alternating pistons always leave one side safer', () => {

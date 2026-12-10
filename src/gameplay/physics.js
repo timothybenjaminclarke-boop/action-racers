@@ -2560,6 +2560,7 @@ export function updateCourseFeatures(dt, time) {
       for (const ud of state.courseFeatures.updrafts) {
         let du = Math.abs(r.u - ud.u);
         if (du > 0.5) du = 1 - du;
+        // Triggers a little before the visible vent on purpose: launching later lands cars past the safe zone
         if (du < 0.0045 && Math.abs(r.lat - ud.lat) < 4.5 && r.speed > 26) {
           r.featureCooldown = 1.4;
           r.padBoostTimer = Math.max(r.padBoostTimer, 1.0);
@@ -2783,6 +2784,7 @@ export function updateAIRacer(r, dt) {
     r.superCharge = Math.min(100, (r.superCharge || 0) + (r.isDrifting ? 10.0 : 5.5) * dt);
   }
   if (r.microStunTimer > 0) r.microStunTimer = Math.max(0, r.microStunTimer - dt);
+  if (r.aiSplitHold > 0) r.aiSplitHold = Math.max(0, r.aiSplitHold - dt);
   if (r.glideTimer > 0) r.glideTimer = Math.max(0, r.glideTimer - dt);
   if (r.glideTimer <= 0 && r.visual?.gliderWings) r.visual.gliderWings.visible = false;
   if (r.grappleActive) { r.grappleActive = false; r.activeGrappleAnchor = null; }
@@ -2835,6 +2837,8 @@ export function updateAIRacer(r, dt) {
     if (aiMael.band === 'high') aiTarget += aiMael.def.highLineBonus * 0.6;
     else if (aiMael.band === 'drain') aiTarget *= 0.8;
   }
+  aiTarget += (r.trackBoostBonus || 0) * 0.7;
+  r.trackBoostBonus = Math.max(0, (r.trackBoostBonus || 0) - 24 * dt);
   r.speed = THREE.MathUtils.lerp(r.speed, aiTarget, Math.min(1, dt * (statusScale < 0.8 ? 7.5 : 2.8 * (r.stats?.accelMult || 1))));
 
   const aheadU = ((r.u + 0.055 * dir) % 1 + 1) % 1;
@@ -2851,7 +2855,7 @@ export function updateAIRacer(r, dt) {
     r.aiLaneTimer -= dt;
     if (r.aiLaneTimer <= 0) {
       r.aiLaneTimer = 1.1 + Math.random() * 1.4;
-      r.aiSplitChoice = Math.random() > 0.5 ? 1 : -1;
+      if (!((r.aiSplitHold || 0) > 0)) r.aiSplitChoice = Math.random() > 0.5 ? 1 : -1;
       r.aiTargetLat = (r.aiLanePref || 0) + (Math.random() - 0.5) * 4.5;
       for (const pad of state.boostPads) {
         let ahead = (pad.u - r.u) * dir;
