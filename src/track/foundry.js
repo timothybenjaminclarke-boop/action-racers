@@ -21,10 +21,7 @@ import {
   wrap01,
   du,
   inZone,
-  jumpProgress,
-  jumpHeight,
-  jumpSlope,
-  crossesTakeoff,
+  crossesLip,
   landingGrade,
   pistonPhase,
   crushes,
@@ -417,50 +414,53 @@ function endJump(r) {
  * Per-racer Foundry logic (only for cars this client simulates): jumps, landings, pistons,
  * conveyors, slag. Runs once per frame after the car moved.
  */
-export function applyFoundryToRacer(r, dt) {
+export function applyFoundryToRacer(r, dt, launchJump = null) {
   const F = state.courseFeatures.foundry;
   const course = state.currentCourse;
   if (!F) {
     if (r.foundryJumpIdx >= 0) endJump(r);
+    r.freeJumpIdx = -1;
     return;
   }
   if (r.foundryJumpIdx === undefined) r.foundryJumpIdx = -1;
+  if (r.freeJumpIdx === undefined) r.freeJumpIdx = -1;
+
+  // --- Free-flight jumps: the physics step flies the car (real gravity). Grade the touchdown;
+  // a car that dropped into the gap is rescued instead (see beginFallToRescue).
+  if (r.freeJumpIdx >= 0) {
+    if (r.recoveryState === 'airborne') return;
+    if (r.recoveryState === 'none') {
+      let grade = landingGrade(isAnyHumanRacer(r) ? r.relYaw : (r.relYaw || 0) * 0.5);
+      if (grade === 'clean' && r.speed < (r.jumpStartSpeed || 0) * 0.88) grade = 'ok';
+      r.freeJumpIdx = -1;
+      onLanding(r, grade);
+    } else {
+      r.freeJumpIdx = -1;
+    }
+  }
+
   if (r.recoveryState !== 'none' || (r.dir || 1) !== 1) {
     if (r.foundryJumpIdx >= 0) endJump(r);
     return;
   }
+  if (r.foundryJumpIdx >= 0) endJump(r); // (old tethered arcs are gone)
   const halfW = course.width / 2;
   const prevU = r.prevU !== undefined ? r.prevU : r.u;
 
-  // --- Jumps ---
-  if (r.foundryJumpIdx >= 0) {
-    const J = F.jumps[r.foundryJumpIdx];
-    const p = jumpProgress(J.def, r.u);
-    if (p < 0 || p >= 0.995) {
-      let grade = landingGrade(isAnyHumanRacer(r) ? r.relYaw : (r.relYaw || 0) * 0.5);
-      if (grade === 'clean' && r.speed < (r.jumpStartSpeed || 0) * 0.88) grade = 'ok'; // scraped a wall on the way over
-      endJump(r);
-      onLanding(r, grade);
-    } else {
-      r.airLift = jumpHeight(J.def, p);
-      const spanLen = wrap01(J.def.landU - J.def.takeoffU) * (state.TRACK_LENGTH || 2400);
-      r.airPitch = Math.atan(jumpSlope(J.def, p, spanLen)) * 0.8;
-      // Momentum carries you over the gap: the physics step leaves speed alone while you fly
-      // (see inTetheredFlight), so braking can no longer park a car in mid-air.
-      r.speed = Math.max(r.speed, 30);
-    }
-  } else {
+  // --- Jumps: drive off the lip and fly ---
+  if (launchJump) {
     for (const J of F.jumps) {
       if (J.def.side && (r.lat || 0) * J.def.side <= 0) continue; // lane-only hop (Rooftops)
-      if (crossesTakeoff(J.def, prevU, r.u)) {
-        r.foundryJumpIdx = J.idx;
-        r.jumpStartSpeed = Math.max(30, r.speed);
+      if (crossesLip(J.def, prevU, r.u)) {
         r.isDrifting = false;
         r.driftCharge = 0;
         r.driftTier = 0;
-        r.airLift = 0;
-        r.speed = Math.max(r.speed, 30);
-        if (isLocalHumanRacer(r)) sound.playHop();
+        r.jumpStartSpeed = r.speed;
+        if (launchJump(r, J)) {
+          r.freeJumpIdx = J.idx;
+          if (isLocalHumanRacer(r)) sound.playHop();
+          return;
+        }
         break;
       }
     }
@@ -597,7 +597,7 @@ export function getFoundryHud(r) {
     for (const P of F.pistons) {
       const ahead = wrap01(P.def.start - r.u);
       const inside = inZone(P.def, r.u) >= 0;
-      if (!inside && !(r.foundryJumpIdx >= 0 && ahead < 0.06)) continue;
+      if (!inside && !(r.freeJumpIdx >= 0 && ahead < 0.06)) continue;
       const list = F.pistons.filter((Q) => Q.def.start === P.def.start).map((Q) => Q.def);
       const arrive = raceClock() + (inside ? 0 : (ahead * L) / v);
       const leave = raceClock() + (wrap01(P.def.end - r.u) * L) / v;
@@ -605,7 +605,7 @@ export function getFoundryHud(r) {
       return { val: side < 0 ? '◄ LAND LEFT • PISTONS' : 'LAND RIGHT ► • PISTONS', hot: false, warn: true };
     }
   }
-  if (r.foundryJumpIdx >= 0) return { val: 'AIRBORNE • LAND STRAIGHT', hot: true, warn: false };
+  if (r.freeJumpIdx >= 0) return { val: 'AIRBORNE • LAND STRAIGHT', hot: true, warn: false };
   if (getCoursePhysicsTag(r) === 'SLAG') return { val: 'SLAG! NO GRIP', hot: false, warn: true };
   for (const c of F.conveyors) {
     if (inZone(c.def, r.u) >= 0) return { val: c.def.dir > 0 ? 'CONVEYOR ► PUSHING' : '◄ CONVEYOR PUSHING', hot: false, warn: false };

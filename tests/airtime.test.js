@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { COURSES } from '../src/data/courses.js';
-import { jumpHeight, jumpSlope } from '../src/utils/foundryMath.js';
+import { jumpHeight, jumpSlope, FREE_JUMP, freeJumpTime, launchUpSpeed, minClearSpeed, flightHeight, crossesLip } from '../src/utils/foundryMath.js';
 import { inTetheredFlight } from '../src/utils/physicsMath.js';
 
 describe('Jump flight is a real gravity arc', () => {
@@ -31,6 +31,40 @@ describe('Jump flight is a real gravity arc', () => {
     expect(inTetheredFlight({ thermalIdx: 2, airLift: 4 })).toBe(true);
     expect(inTetheredFlight({ thermalIdx: 2, airLift: 0.1 })).toBe(false); // just caught the vent
     expect(inTetheredFlight({})).toBe(false);
+  });
+});
+
+describe('Free-flight jumps (real gravity)', () => {
+  const g = 35;
+
+  it('a design-speed car lands just past the gap at the road height there', () => {
+    const gap = 50;
+    const T = freeJumpTime(gap);
+    for (const dh of [-12, 0, 12]) {
+      const vUp = launchUpSpeed(dh, T, g);
+      expect(flightHeight(vUp, g, T)).toBeCloseTo(dh, 9);
+      expect(vUp).toBeGreaterThan(0); // always leaves the lip upward
+    }
+    expect(FREE_JUMP.designSpeed * T).toBeCloseTo(gap + FREE_JUMP.landPastGapM, 9);
+  });
+
+  it('time in the air does not depend on speed: slow cars fall short, fast cars fly further', () => {
+    const gap = 40;
+    const T = freeJumpTime(gap);
+    const vMin = minClearSpeed(gap);
+    expect(vMin * T).toBeCloseTo(gap, 9);
+    expect((vMin - 8) * T).toBeLessThan(gap); // into the gap
+    expect(80 * T).toBeGreaterThan(gap + FREE_JUMP.landPastGapM);
+    // a racing car (~55 m/s) clears comfortably; a crawling one (<30) can't
+    expect(vMin).toBeLessThan(45);
+    expect(vMin).toBeGreaterThan(30);
+  });
+
+  it('launches at the lip (start of the gap), forward only', () => {
+    const j = { takeoffU: 0.2, landU: 0.24, height: 6, gapStart: 0.21, gapEnd: 0.23 };
+    expect(crossesLip(j, 0.2095, 0.2105)).toBe(true);
+    expect(crossesLip(j, 0.2105, 0.2095)).toBe(false);
+    expect(crossesLip(j, 0.205, 0.2099)).toBe(false);
   });
 });
 

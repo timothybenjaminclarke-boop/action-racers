@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { COURSES } from '../src/data/courses.js';
 import { buildRingLayout, crossTangent, RING_LAYOUT } from '../src/utils/asteroidRingMath.js';
-import { inZone, jumpHeight, jumpProgress } from '../src/utils/foundryMath.js';
+import { inZone, minClearSpeed, FREE_JUMP } from '../src/utils/foundryMath.js';
 
 const course = COURSES.find((c) => c.id === 'asteroids');
 const lay = buildRingLayout();
@@ -84,9 +84,13 @@ describe('Asteroid Slalom ring layout', () => {
       expect(j.takeoffU).toBeLessThan(j.gapStart);
       expect(j.gapStart).toBeLessThan(j.gapEnd);
       expect(j.gapEnd).toBeLessThan(j.landU);
-      // gap is a real gap (tens of metres) and the car is well up in the air over all of it
-      expect((j.gapEnd - j.gapStart) * L).toBeGreaterThan(35);
-      expect(jumpHeight(j, jumpProgress(j, j.gapStart))).toBeGreaterThan(j.height * 0.4);
+      // a real gap (tens of metres) that a racing car clears and a crawling one doesn't
+      const gapM = (j.gapEnd - j.gapStart) * L;
+      expect(gapM).toBeGreaterThan(35);
+      expect(minClearSpeed(gapM)).toBeGreaterThan(28);
+      expect(minClearSpeed(gapM)).toBeLessThan(48); // top speed without boost is ~56
+      // a design-speed car touches down on solid road before the next ring starts curving away
+      expect(j.gapEnd + FREE_JUMP.landPastGapM / L).toBeLessThan(j.landU + 0.02);
       // no jump overlaps a ring arc
       for (const pl of course.ringPlanets) {
         expect(j.takeoffU >= pl.arc.end || j.landU <= pl.arc.start).toBe(true);

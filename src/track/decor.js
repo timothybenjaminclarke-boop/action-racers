@@ -1503,9 +1503,9 @@ export function buildWormholeDecor(course) {
   let placed = 0, attempts = 0;
   while (placed < 64 && attempts < 700) {
     attempts++;
-    const x = (rand() - 0.36) * 1450;
-    const y = -15 + rand() * 200;
-    const z = (rand() - 0.48) * 1450;
+    const x = (rand() - 0.36) * 2300;
+    const y = -40 + rand() * 300;
+    const z = (rand() - 0.48) * 2300;
     const rad = 5 + rand() * 11;
     if (minDistToCurrentTrack(x, z) < rad + 42) continue;
     const prism = new THREE.Mesh(

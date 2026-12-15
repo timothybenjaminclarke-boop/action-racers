@@ -25,7 +25,7 @@ export const COURSES = [
     mapTitle: 'METROPOLIS',
     theme: 'metropolis',
     mechanicLabel: '🏙 ROOFTOPS',
-    mechanicHint: 'TAKE THE ROOF FOR SOLAR NITRO • BALANCE ON THE CABLE',
+    mechanicHint: 'TAKE THE ROOF FOR SOLAR NITRO • JUMP THROUGH THE RING',
     width: 28,
     samples: 440,
     fogColor: 0x090d1e,
@@ -42,12 +42,13 @@ export const COURSES = [
       splitIdx: 0,
       side: -1,
       elev: 12,
-      cable: { start: 0.662, end: 0.690 },
       billboards: [0.704, 0.736]
     },
-    // Alley hops between rooftops (left lane only)
+    // Jumps between rooftops (left lane only, real gravity: too slow and you drop into the alley).
+    // The middle one is the big tower-to-tower jump with a Nitro ring to fly through.
     crossoverJumps: [
       { takeoffU: 0.634, landU: 0.651, height: 3.4, gapStart: 0.639, gapEnd: 0.646, side: -1 },
+      { takeoffU: 0.657, landU: 0.695, height: 6, gapStart: 0.662, gapEnd: 0.690, side: -1, ring: true },
       { takeoffU: 0.711, landU: 0.728, height: 3.4, gapStart: 0.716, gapEnd: 0.723, side: -1 }
     ],
     // Solar beams now only sweep the rooftops
@@ -737,78 +738,89 @@ export const COURSES = [
     itemRows: [0.11, 0.30, 0.585, 0.72, 0.90]
   },
   {
-    // STORM COAST (replaced Oa Lantern Citadel; original archived in archive/retired-tracks.js)
-    // A cliff-top coast road where the weather changes every lap. Lap 1: clear golden evening.
-    // Lap 2: a storm rolls in (rain, lightning) and clearly outlined puddles turn slick: drifts
-    // charge faster and slide further. Lap 3: dawn, and the drying puddles become boost strips.
-    // Puddle effects follow each car's own lap, so racers on different laps are treated fairly.
-    id: 'storm',
-    flyoverShots: [{ kind: 'side', u: 0.31, side: -1 }, { kind: 'chase', u: 0.41 }], // pre-race flyover signature shots
+    // GALACTIC WARPWAY (back from the archive in Storm Coast's Cosmic Cup slot, 2026-12; Storm Coast
+    // is archived in archive/retired-tracks.js). Four floating streets joined by portals: pick a
+    // cyan or gold portal at each street's end; street 2 is driven upside down.
+    id: 'space',
     issueNum: 11,
-    coverTitle: 'STORM COAST',
-    coverSub: 'WEATHER EVERY LAP',
-    bannerTitle: 'STORM COAST GP',
-    mapTitle: 'STORM COAST',
-    theme: 'storm',
-    mechanicLabel: '⛈ WEATHER',
-    mechanicHint: 'STORM PUDDLES DRIFT • DAWN PUDDLES BOOST',
+    coverTitle: 'GALACTIC WARPWAY',
+    coverSub: 'GRAVITY PORTALS',
+    bannerTitle: 'GALACTIC WARPWAY GP',
+    mapTitle: 'GALACTIC WARPWAY',
+    theme: 'space',
+    mechanicLabel: '✦ GRAVITY PORTALS',
+    mechanicHint: 'PORTALS FLIP GRAVITY',
+    invertedSegments: [1],
     width: 28,
-    samples: 600,
-    fogColor: 0x6b4a5a,
-    fogDensity: 0.0006,
-    abyssColor: 0x0d2433,
-    splits: [],
-    openDropZones: [],
-    coastX: 495,
-    // Puddles: centre u / lat, half-length (m) along the road, half-width (m) across it
-    puddles: [
-      { u: 0.054, lat: -4, halfLen: 9, halfW: 4 },
-      { u: 0.1241, lat: 5, halfLen: 9, halfW: 4 },
-      { u: 0.2151, lat: -3, halfLen: 10, halfW: 4.5 },
-      { u: 0.3071, lat: 4, halfLen: 9, halfW: 4 },
-      { u: 0.3653, lat: -5, halfLen: 9, halfW: 4 },
-      { u: 0.4667, lat: 3, halfLen: 10, halfW: 4.5 },
-      { u: 0.5234, lat: -4, halfLen: 9, halfW: 4 },
-      { u: 0.5997, lat: 5, halfLen: 9, halfW: 4 },
-      { u: 0.6818, lat: -2, halfLen: 10, halfW: 4.5 },
-      { u: 0.7395, lat: 4, halfLen: 9, halfW: 4 },
-      { u: 0.8285, lat: -5, halfLen: 9, halfW: 4 },
-      { u: 0.9177, lat: 3, halfLen: 10, halfW: 4.5 }
+    samples: 640, // 4 floating disconnected cosmic streets x 160 samples each!
+    finishU: 0.095, // Checkered Finish Line sits down Street 0 runway AFTER exiting the Homegate Portal!
+    fogColor: 0x05071a,
+    fogDensity: 0.00048,
+    abyssColor: 0x02030b,
+    // 4 FLOATING COSMIC STREETS LINKED BY CHOICE PORTALS — Homegate warps to start of Street 0, then sprint across Checkered Finish Line!
+    segments: [
+      // Street 0 (u: 0.00 -> 0.25): ARRIVAL PORTAL -> STARPORT FINISH RUNWAY -> Twin Choice Portal #1
+      [
+        new THREE.Vector3(0,    30,  220),
+        new THREE.Vector3(0,    30,    5),
+        new THREE.Vector3(18,   34, -175),
+        new THREE.Vector3(125,  42, -295)
+      ],
+      // Street 1 (u: 0.25 -> 0.50): NEBULA EXPRESS (Left +12m) vs ASTEROID BELT (Right -10m)
+      [
+        new THREE.Vector3(420, 118, -210),
+        new THREE.Vector3(475, 112,  -10),
+        new THREE.Vector3(415, 106,  185),
+        new THREE.Vector3(270, 110,  305)
+      ],
+      // Street 2 (u: 0.50 -> 0.75): WORMHOLE CANYON (Left -8m) vs HYPERLANE (Right +11m)
+      [
+        new THREE.Vector3(-240, 158,  250),
+        new THREE.Vector3(-340, 134,   70),
+        new THREE.Vector3(-320,  92, -125),
+        new THREE.Vector3(-205,  76, -285)
+      ],
+      // Street 3 (u: 0.75 -> 1.00): SUPERNOVA RETURNWAY -> Homegate Warp back to Street 0 Start!
+      [
+        new THREE.Vector3(-95,  88,  415),
+        new THREE.Vector3(85,   74,  485),
+        new THREE.Vector3(175,  52,  365),
+        new THREE.Vector3(85,   40,  235)
+      ]
     ],
-    controlPoints: [
-      new THREE.Vector3(-44, 24, 230),
-      new THREE.Vector3(11, 24, -60),
-      new THREE.Vector3(70, 26, -150),
-      new THREE.Vector3(30, 28, -225),
-      new THREE.Vector3(99, 32, -300),
-      new THREE.Vector3(200, 39, -320),
-      new THREE.Vector3(275, 46, -400),
-      new THREE.Vector3(380, 53, -330),
-      new THREE.Vector3(455, 52, -190),
-      new THREE.Vector3(400, 45, -90),
-      new THREE.Vector3(460, 37, 10),
-      new THREE.Vector3(410, 30, 120),
-      new THREE.Vector3(455, 25, 230),
-      new THREE.Vector3(396, 25, 341),
-      new THREE.Vector3(300, 28, 420),
-      new THREE.Vector3(242, 31, 500),
-      new THREE.Vector3(140, 33, 460),
-      new THREE.Vector3(55, 33, 530),
-      new THREE.Vector3(-40, 31, 475),
-      new THREE.Vector3(-110, 29, 495),
-      new THREE.Vector3(-180, 27, 425),
-      new THREE.Vector3(-135, 26, 350),
-      new THREE.Vector3(-120, 25, 280)
+    sectorNames: [
+      ['STARPORT FINISH RUNWAY', 'STARPORT FINISH RUNWAY'],
+      ['NEBULA EXPRESS (UPPER)', 'ASTEROID BELT (LOWER)'],
+      ['WORMHOLE CANYON (LOW)', 'COSMIC HYPERLANE (HIGH)'],
+      ['SUPERNOVA RUN (LEFT)', 'SUPERNOVA RUN (RIGHT)']
     ],
+    splits: [
+      { start: 0.252, end: 0.496, maxGap: 13.0, extraOut: 21.0, leftElev: 12.0, rightElev: -10.0 },
+      { start: 0.502, end: 0.746, maxGap: 12.5, extraOut: 20.0, leftElev: -8.0, rightElev: 11.0 },
+      { start: 0.785, end: 0.945, maxGap: 6.5,  extraOut: 13.0, leftElev: 5.0,  rightElev: -4.5 }
+    ],
+    openDropZones: [
+      { start: 0.25, end: 0.50 },
+      { start: 0.50, end: 0.75 },
+      { start: 0.78, end: 0.95 }
+    ],
+    controlPoints: [],
     boostPads: [
-      { u: 0.0899, lat: 0 },
-      { u: 0.2663, lat: 0 },
-      { u: 0.4984, lat: 0 },
-      { u: 0.6444, lat: 0 },
-      { u: 0.7955, lat: -2 },
-      { u: 0.9563, lat: 0 }
+      { u: 0.045, lat: 0 },     // Final Homegate Sprint Boost right into the Finish Line!
+      { u: 0.145, lat: 0 },
+      { u: 0.205, lat: -5.5 },  // Aim Left Cyan Portal
+      { u: 0.205, lat:  5.5 },  // Aim Right Gold Portal
+      { u: 0.33,  lat: -21.0 },
+      { u: 0.34,  lat:  21.0 },
+      { u: 0.43,  lat:  21.0 },
+      { u: 0.58,  lat: -20.5 },
+      { u: 0.67,  lat: -20.5 },
+      { u: 0.62,  lat:  20.5 },
+      { u: 0.84,  lat: -14.0 },
+      { u: 0.86,  lat:  14.0 },
+      { u: 0.96,  lat: 0 }
     ],
-    itemRows: [0.0316, 0.1695, 0.4025, 0.5667, 0.7219, 0.8635]
+    itemRows: [0.15, 0.31, 0.41, 0.57, 0.68, 0.82, 0.91]
   },
   {
     // CLOCKTOWER HARBOUR (replaced Watchtower Finale; original archived in archive/retired-tracks.js)
@@ -1017,7 +1029,7 @@ export const COURSES = [
     mechanicLabel: '∞ WORMHOLE',
     mechanicHint: 'PICK A FORK • RIDE THE HELIX',
     width: 28,
-    samples: 660,
+    samples: 1050,
     // These were missing, so the ground under the forks rendered pure black (the "black puddle")
     fogColor: 0x12062a,
     fogDensity: 0.0005,
@@ -1027,7 +1039,7 @@ export const COURSES = [
       { start: 0.27, end: 0.38, maxGap: 5.0, extraOut: 11.4, leftElev: 0.0, rightElev: 1.8 },
       { start: 0.41, end: 0.51, maxGap: 5.0, extraOut: 11.4, leftElev: 1.8, rightElev: 0.0 },
       { start: 0.74, end: 0.83, maxGap: 5.0, extraOut: 11.4, leftElev: 0.0, rightElev: 1.8 },
-      { start: 0.86, end: 0.94, maxGap: 4.8, extraOut: 1.0, leftElev: 1.8, rightElev: 0.0 } // narrow: sits on a ~17 m hairpin
+      { start: 0.86, end: 0.94, maxGap: 4.8, extraOut: 1.0, leftElev: 1.8, rightElev: 0.0 } // narrow: sits on a ~27 m hairpin
     ],
     openDropZones: [],
     // Two smooth 360° Forward Corkscrew Barrel-Twists inside the Wormhole, plus a full roll on
@@ -1042,6 +1054,8 @@ export const COURSES = [
       { start: 0.7598, end: 0.8102, turns: 1 },
       { start: 0.8776, end: 0.9224, turns: -1 }
     ],
+    // Laid out 1.6x the original size (2026-12) so every corkscrew, fork roll included, runs much
+    // longer: x/z scaled about the origin, heights about y = 34 (the slopes stay the same).
     controlPoints: [
       new THREE.Vector3(0,    34,  170),  // 0: Wormhole Mouth Start
       new THREE.Vector3(0,    34,  -15),  // 1: Forward Corkscrew #1 Entry
@@ -1060,7 +1074,7 @@ export const COURSES = [
       new THREE.Vector3(-145, 36,  435),  // 14: SW Bend (Side-Road Shortcut #3!)
       new THREE.Vector3(-210, 34,  310),  // 15: West Bend (Side-Road Shortcut #4!)
       new THREE.Vector3(-85,  34,  275)   // 16: Final Merge to Wormhole Mouth
-    ],
+    ].map((p) => new THREE.Vector3(p.x * 1.6, 34 + (p.y - 34) * 1.6, p.z * 1.6)),
     boostPads: [
       { u: 0.04, lat: 0 },
       { u: 0.14, lat: 0 }, // Mid-Corkscrew #1 boost!

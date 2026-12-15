@@ -174,3 +174,38 @@ export function onSlag(s, u, lat, halfW) {
   if (inZone(s, u) < 0) return false;
   return lat * s.side > halfW - s.width;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Free-flight jumps. A car leaves the lip (gapStart) under real gravity with its own speed. The
+// launch is tuned so a car at FREE_JUMP.designSpeed touches down landPastGapM past the gap; the
+// time in the air doesn't depend on speed, so a faster car flies further and a car slower than
+// minClearSpeed drops into the gap.
+
+export const FREE_JUMP = { designSpeed: 65, landPastGapM: 22 };
+
+/** Seconds in the air for a gap of gapLenM metres. */
+export function freeJumpTime(gapLenM, p = FREE_JUMP) {
+  return (gapLenM + p.landPastGapM) / p.designSpeed;
+}
+
+/** Upward launch speed that brings the car to dh metres above the lip (dh < 0: below) after T seconds. */
+export function launchUpSpeed(dh, T, g) {
+  return (dh + 0.5 * g * T * T) / T;
+}
+
+/** Slowest speed that still reaches the far side of the gap. */
+export function minClearSpeed(gapLenM, p = FREE_JUMP) {
+  return gapLenM / freeJumpTime(gapLenM, p);
+}
+
+/** Height above the lip t seconds after launch. */
+export function flightHeight(vUp, g, t) {
+  return vUp * t - 0.5 * g * t * t;
+}
+
+/** True when a car moving prevU -> u crossed the lip (start of the gap) this frame (forward only). */
+export function crossesLip(j, prevU, u) {
+  const a = du(prevU, j.gapStart);
+  const b = du(u, j.gapStart);
+  return a < 0 && b >= 0 && b - a < 0.02;
+}

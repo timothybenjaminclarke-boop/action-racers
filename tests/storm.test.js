@@ -1,17 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { weatherForLap, onPuddle, puddleGrip, puddleBoostSec } from '../src/utils/stormMath.js';
-import { COURSES, GRAND_PRIXS } from '../src/data/courses.js';
 
-const storm = COURSES.find((c) => c.id === 'storm');
+// Storm Coast is archived (Galactic Warpway took its slot back); its weather and puddle code is
+// still in src/, so keep checking the maths with a sample puddle.
+const storm = { width: 28, puddles: [{ u: 0.054, lat: -4, halfLen: 9, halfW: 4 }] };
 const L = 2706;
 
 describe('Storm Coast weather', () => {
-  it('replaces Lantern Citadel in the same slot and cup', () => {
-    expect(COURSES.find((c) => c.id === 'oa')).toBeUndefined();
-    expect(COURSES.indexOf(storm)).toBe(10);
-    expect(GRAND_PRIXS[2].courseIndices).toContain(10);
-  });
-
   it('changes weather each lap: clear, storm, dawn', () => {
     expect(weatherForLap(1)).toBe('clear');
     expect(weatherForLap(2)).toBe('storm');
@@ -39,13 +34,18 @@ describe('Storm Coast weather', () => {
     // Corner of the bounding box is outside the ellipse
     expect(onPuddle(p, p.u + (p.halfLen * 0.8) / L, p.lat + p.halfW * 0.8, L)).toBe(false);
   });
+});
 
-  it('keeps puddles on the road and clear of boost pads and item rows', () => {
-    for (const p of storm.puddles) {
-      expect(Math.abs(p.lat) + p.halfW).toBeLessThanOrEqual(storm.width / 2);
-      const halfU = p.halfLen / L;
-      for (const pad of storm.boostPads) expect(Math.abs(pad.u - p.u)).toBeGreaterThan(halfU + 0.004);
-      for (const row of storm.itemRows) expect(Math.abs(row - p.u)).toBeGreaterThan(halfU + 0.004);
-    }
+describe('Galactic Warpway is back', () => {
+  it("takes Storm Coast's Cosmic Cup slot", async () => {
+    const { COURSES, GRAND_PRIXS } = await import('../src/data/courses.js');
+    const w = COURSES.find((c) => c.id === 'space');
+    expect(COURSES.find((c) => c.id === 'storm')).toBeUndefined();
+    expect(COURSES.indexOf(w)).toBe(10);
+    expect(w.issueNum).toBe(11);
+    expect(GRAND_PRIXS.find((g) => g.id === 'cosmic').courseIndices).toContain(10);
+    // four floating streets joined by portals; street 2 is upside down
+    expect(w.segments).toHaveLength(4);
+    expect(w.invertedSegments).toEqual([1]);
   });
 });

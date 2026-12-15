@@ -454,6 +454,12 @@ export function updateHUD(dt, getSortedRacersFn) {
       }
       val = Math.abs(activeWind) > 0.4 ? (activeWind > 0 ? 'CROSSWIND ►' : '◄ CROSSWIND') : 'CLEAR AIR';
       warn = Math.abs(activeWind) > 0.4;
+    } else if (c.id === 'space') {
+      label = '🌀 GRAVITY';
+      const inverted = physNow.zoneTag === 'UPSIDE DOWN';
+      val = inverted ? 'UPSIDE DOWN' : 'UPRIGHT';
+      warn = inverted;
+      hot = !inverted;
     } else if (c.id === 'maelstrom') {
       label = '🌀 VORTEX';
       const mh = getMaelstromHud(primary);
@@ -544,7 +550,7 @@ export function updateHUD(dt, getSortedRacersFn) {
         const ahead = (((j.takeoffU - primary.u) % 1) + 1) % 1;
         return ahead < 0.022;
       });
-      if (primary.foundryJumpIdx >= 0) {
+      if (primary.freeJumpIdx >= 0) {
         val = 'AIRBORNE • LAND STRAIGHT';
         hot = true;
       } else if (rampAhead) {

@@ -60,11 +60,6 @@ export function isInRoadGap(course, u, side = 0) {
       if ((j.side || 0) === side && inJumpGap(j, u)) return true;
     }
   }
-  const rt = course && course.rooftops;
-  if (rt && side === rt.side) {
-    const w = ((u % 1) + 1) % 1;
-    if (w >= rt.cable.start && w <= rt.cable.end) return true;
-  }
   return false;
 }
 

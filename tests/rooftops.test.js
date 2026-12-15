@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { COURSES, GRAND_PRIXS } from '../src/data/courses.js';
-import { inZone, cableGust, stepLean, balancingSteer, fallsOff, CABLE } from '../src/utils/rooftopsMath.js';
+import { inZone } from '../src/utils/rooftopsMath.js';
+import { minClearSpeed } from '../src/utils/foundryMath.js';
 
 const course = COURSES.find((c) => c.id === 'metropolis');
 const R = course.rooftops;
@@ -22,7 +23,7 @@ describe('Metropolis Rooftops layout', () => {
   });
 
   it('puts every rooftop feature on the flat roof part of the left lane', () => {
-    const us = [R.cable.start, R.cable.end, ...R.billboards];
+    const us = [...R.billboards];
     for (const j of course.crossoverJumps) {
       expect(j.side).toBe(R.side);
       us.push(j.takeoffU, j.landU);
@@ -36,10 +37,9 @@ describe('Metropolis Rooftops layout', () => {
     }
   });
 
-  it('keeps the hops, cable and billboards from overlapping each other', () => {
+  it('keeps the jumps and billboards from overlapping each other', () => {
     const spans = [
       ...course.crossoverJumps.map((j) => ({ start: j.takeoffU, end: j.landU })),
-      { start: R.cable.start, end: R.cable.end },
       ...R.billboards.map((u) => ({ start: u - 0.002, end: u + 0.002 })),
     ].sort((a, b) => a.start - b.start);
     for (let k = 1; k < spans.length; k++) expect(spans[k].start).toBeGreaterThan(spans[k - 1].end);
@@ -52,51 +52,29 @@ describe('Metropolis Rooftops layout', () => {
   });
 });
 
-describe('Grind cable balance', () => {
-  it('a hands-off car falls within a few seconds', () => {
-    let lean = 0;
-    let t = 0;
-    while (!fallsOff(lean) && t < 10) {
-      lean = stepLean(lean, 0, cableGust(t, 0.67), 1 / 60);
-      t += 1 / 60;
-    }
-    expect(t).toBeLessThan(1.6);
+describe('Rooftop ring jump (replaces the grind cable)', () => {
+  const ring = course.crossoverJumps.filter((j) => j.ring);
+  const lapMetres = 1642; // Metropolis lap length (m)
+
+  it('has one big tower-to-tower jump with a Nitro ring, on the rooftop lane', () => {
+    expect(R.cable).toBeUndefined();
+    expect(ring).toHaveLength(1);
+    expect(ring[0].side).toBe(R.side);
   });
 
-  it('the cable takes longer to cross at grind speed than a hands-off car can stay on', () => {
-    let lean = 0;
-    let t = 0;
-    while (!fallsOff(lean) && t < 10) {
-      lean = stepLean(lean, 0, cableGust(t, 0.67), 1 / 60);
-      t += 1 / 60;
-    }
-    const lapMetres = 1642; // Metropolis lap length (m)
-    const crossSecs = ((R.cable.end - R.cable.start) * lapMetres) / CABLE.grindSpeed;
-    expect(crossSecs).toBeGreaterThan(t);
-  });
-
-  it('steering against the lean keeps you on for the whole cable', () => {
-    let lean = 0;
-    for (let t = 0; t < 6; t += 1 / 60) {
-      const g = cableGust(t, 0.67);
-      lean = stepLean(lean, balancingSteer(lean, g), g, 1 / 60);
-      expect(fallsOff(lean)).toBe(false);
+  it('is a real gap that a car at full speed clears and a slow one drops into', () => {
+    const gapM = (ring[0].gapEnd - ring[0].gapStart) * lapMetres;
+    expect(gapM).toBeGreaterThan(35);
+    expect(minClearSpeed(gapM)).toBeLessThan(50); // top speed without boost is ~56
+    expect(minClearSpeed(gapM)).toBeGreaterThan(30);
+    // the alley hops are short: anyone moving clears them
+    for (const j of course.crossoverJumps.filter((x) => !x.ring)) {
+      expect(minClearSpeed((j.gapEnd - j.gapStart) * lapMetres)).toBeLessThan(30);
     }
   });
 
-  it('steering away from the lean (what the HUD says) recovers it', () => {
-    let lean = 0.6;
-    for (let k = 0; k < 30; k++) lean = stepLean(lean, -1, 0, 1 / 60); // positive lean, steer LEFT
-    expect(lean).toBeLessThan(0.6);
-  });
-
-  it('steering the wrong way throws you off fast', () => {
-    let lean = 0.1;
-    let t = 0;
-    while (!fallsOff(lean) && t < 10) {
-      lean = stepLean(lean, Math.sign(lean), 0, 1 / 60); // steering INTO the lean
-      t += 1 / 60;
-    }
-    expect(t).toBeLessThan(1.5);
+  it('has a boost pad on the rooftop lane before the jumps', () => {
+    const firstLip = Math.min(...course.crossoverJumps.map((j) => j.gapStart));
+    expect(course.boostPads.some((p) => p.lat * R.side > 0 && p.u > sp.start && p.u < firstLip)).toBe(true);
   });
 });
