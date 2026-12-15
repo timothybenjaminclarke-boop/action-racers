@@ -1,22 +1,23 @@
 // =====================================================================================
 // METROPOLIS ROOFTOPS (Justice Cup race 1, reworks Metropolis Midnight)
 // The street loop stays easy. A fork lets you climb a parking-garage ramp onto the rooftops:
-// hop the alleys between buildings (lane-only crossover jumps from foundry.js), balance along a
-// grind cable strung between two towers (lean against it: fall and you drop to the street),
-// smash through billboards (a small slowdown), and ride the solar beams, which now only
-// sweep the rooftops. The rooftop lane then drops down a skyscraper face back to the street.
+// jump the alleys between buildings (lane-only crossover jumps from foundry.js, real gravity:
+// too slow and you drop into the alley), fly the big tower-to-tower jump through a Nitro ring,
+// smash through billboards (a small slowdown), and ride the solar beams, which only sweep the
+// rooftops. The rooftop lane then drops down a skyscraper face back to the street.
 // =====================================================================================
 import * as THREE from 'three';
 import { state, isAnyHumanRacer, isLocalHumanRacer } from '../state/gameState.js';
 import { worldGroup, toonMat, attachInkOutline } from '../rendering/scene.js';
-import { sampleTrack, makeTrackQuaternion, getRoadDeckInfo } from './trackEngine.js';
+import { sampleTrack, makeTrackQuaternion, getRoadDeckInfo, getCoursePhysics } from './trackEngine.js';
 import { sound } from '../audio/ComicSoundEngine.js';
 import { spawnComicBubble, spawnKirbyParticle } from '../fx/fxSystem.js';
-import { wrap01, inZone, cableGust, stepLean, balancingSteer, fallsOff, CABLE } from '../utils/rooftopsMath.js';
+import { wrap01, inZone } from '../utils/rooftopsMath.js';
+import { FREE_JUMP, freeJumpTime, launchUpSpeed, flightHeight } from '../utils/foundryMath.js';
 
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
-const FALL_TIME = 0.85;
+const RING_R = 4.6; // fly within this of the ring's centre to collect it
 const BILLBOARD_RESPAWN = 5;
 
 function raceClock() {
@@ -99,11 +100,10 @@ export function buildRooftops(course) {
   const roofMat = toonMat(0x2a3150);
   const concrete = toonMat(0x6b7088);
 
-  // --- Buildings under the rooftop lane (gaps left at the alley hops and under the cable) ---
+  // --- Buildings under the rooftop lane (gaps left at the alleys) ---
   const N = state.trackFrames.length;
   const hopGaps = (course.crossoverJumps || []).filter((j) => j.side === side);
-  const inAlley = (u) => hopGaps.some((j) => inZone({ start: j.gapStart - 0.002, end: j.gapEnd + 0.002 }, u) >= 0)
-    || inZone({ start: R0.cable.start - 0.002, end: R0.cable.end + 0.002 }, u) >= 0;
+  const inAlley = (u) => hopGaps.some((j) => inZone({ start: j.gapStart - 0.002, end: j.gapEnd + 0.002 }, u) >= 0);
   const flatStart = sp.start + (sp.end - sp.start) * 0.22;
   const flatEnd = sp.start + (sp.end - sp.start) * 0.78;
   const blockStep = 7;
@@ -162,35 +162,54 @@ export function buildRooftops(course) {
     attachInkOutline(tower, 0.3);
   }
 
-  // --- Grind cable between two towers ---
-  const cablePts = [];
   const cLat = (u) => {
     const d = deckFor(u, side);
     return d ? (d.min + d.max) / 2 : side * 15.75;
   };
-  const steps = 24;
-  for (let k = 0; k <= steps; k++) {
-    const u = R0.cable.start + (R0.cable.end - R0.cable.start) * (k / steps);
-    const sag = Math.sin((k / steps) * Math.PI) * 1.4;
-    cablePts.push(roofPoint(u, cLat(u)).add(_v.set(0, 0.35 - sag, 0)));
-  }
-  const cableCurve = new THREE.CatmullRomCurve3(cablePts);
-  const cable = new THREE.Mesh(new THREE.TubeGeometry(cableCurve, 48, 0.32, 8, false), new THREE.MeshBasicMaterial({ color: 0x00e5ff }));
-  worldGroup.add(cable);
-  RT.cableCurve = cableCurve;
-  for (const u of [R0.cable.start, R0.cable.end]) {
-    const base = roofPoint(u, cLat(u));
-    const f = sampleTrack(u);
-    for (const s of [-1, 1]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(1.2, 14, 1.2), toonMat(0x39415f));
-      post.position.copy(base).addScaledVector(f.right, s * 4).add(_v.set(0, 6, 0));
-      worldGroup.add(post);
-      attachInkOutline(post, 0.12);
-    }
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(9.5, 1, 1.2), toonMat(0xffd54f));
-    bar.position.copy(base).add(_v.set(0, 13, 0));
-    bar.quaternion.copy(makeTrackQuaternion(f));
-    worldGroup.add(bar);
+
+  // --- Nitro ring over the big tower-to-tower jump ---
+  // Hung on the flight path of a car going FREE_JUMP.designSpeed, halfway through its flight
+  // (the apex when the two roofs are level), over the middle of the lane.
+  const ringJump = (course.crossoverJumps || []).find((j) => j.ring);
+  if (ringJump) {
+    const L = state.TRACK_LENGTH || 1642;
+    const gapLen = wrap01(ringJump.gapEnd - ringJump.gapStart) * L;
+    const T = freeJumpTime(gapLen);
+    const g = getCoursePhysics(course, ringJump.gapStart).gravity || 35;
+    const fLip = sampleTrack(ringJump.gapStart);
+    const landU = wrap01(ringJump.gapEnd + FREE_JUMP.landPastGapM / L);
+    const dh = _v.copy(sampleTrack(landU).pos).sub(fLip.pos).dot(fLip.up);
+    const vUp = launchUpSpeed(dh, T, g);
+    const t = T * 0.5;
+    const ringU = wrap01(ringJump.gapStart + (FREE_JUMP.designSpeed * t) / L);
+    const fR = sampleTrack(ringU);
+    const rise = _v.copy(fR.pos).sub(fLip.pos).dot(fLip.up);
+    const centre = cLat(ringU);
+    const pos = roofPoint(ringU, centre).addScaledVector(fR.up, flightHeight(vUp, g, t) - rise + 0.25 + 0.9);
+    const group = new THREE.Group();
+    group.position.copy(pos);
+    group.quaternion.copy(makeTrackQuaternion(fR));
+    const gold = new THREE.MeshBasicMaterial({ color: 0xffd54f });
+    const glow = new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide });
+    const hoop = new THREE.Mesh(new THREE.TorusGeometry(RING_R + 0.4, 0.45, 10, 40), gold);
+    const inner = new THREE.Mesh(new THREE.TorusGeometry(RING_R - 0.4, 0.16, 6, 40), new THREE.MeshBasicMaterial({ color: 0x00e5ff }));
+    const film = new THREE.Mesh(new THREE.CircleGeometry(RING_R - 0.4, 32), glow);
+    group.add(hoop, inner, film);
+    attachInkOutline(hoop, 0.1);
+    worldGroup.add(group);
+    // Thin cables up to a crane arm on the far tower, so it isn't floating
+    const craneTop = pos.clone().addScaledVector(fR.up, 16);
+    const wireLen = 16 - (RING_R + 0.85);
+    const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, wireLen, 5), toonMat(0x39415f));
+    wire.position.copy(pos).addScaledVector(fR.up, RING_R + 0.85 + wireLen / 2);
+    wire.quaternion.copy(group.quaternion);
+    worldGroup.add(wire);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 30), toonMat(0xffb300));
+    arm.position.copy(craneTop).addScaledVector(fR.tan, 10);
+    arm.quaternion.copy(group.quaternion);
+    worldGroup.add(arm);
+    attachInkOutline(arm, 0.12);
+    RT.ring = { def: ringJump, pos, fwd: fR.tan.clone(), group, film, pulse: 0 };
   }
 
   // --- Billboards across the rooftop lane ---
@@ -248,6 +267,13 @@ export function updateRooftops(dt) {
   RT.heli.position.copy(RT.heliCentre).add(_v.set(Math.cos(a) * 55, Math.sin(RT.time * 0.9) * 2, Math.sin(a) * 55));
   RT.heli.lookAt(_v2.copy(RT.heliCentre).add(_v.set(Math.cos(a + 0.1) * 55, 0, Math.sin(a + 0.1) * 55)));
   RT.rotor.rotation.y += dt * 28;
+  if (RT.ring) {
+    RT.ring.pulse = Math.max(0, RT.ring.pulse - dt * 2);
+    const sc = 1 + Math.sin(RT.time * 3) * 0.04 + RT.ring.pulse * 0.35;
+    RT.ring.group.scale.set(sc, sc, sc);
+    RT.ring.group.rotateZ(dt * 0.6);
+    RT.ring.film.material.opacity = 0.3 + RT.ring.pulse * 0.5;
+  }
   const t = raceClock();
   for (const b of RT.billboards) {
     const since = t - b.brokenAt;
@@ -286,7 +312,7 @@ function smashBillboard(RT, b, r) {
 }
 
 /** Lane-aware Rooftops logic for one car (only cars this client simulates). */
-export function applyRooftopsToRacer(r, dt) {
+export function applyRooftopsToRacer(r) {
   const RT = state.courseFeatures.rooftops;
   if (!RT || (r.dir || 1) !== 1) return;
   const R0 = RT.def;
@@ -294,81 +320,35 @@ export function applyRooftopsToRacer(r, dt) {
   const prevU = r.prevU !== undefined ? r.prevU : r.u;
   const onRoof = (r.lat || 0) * R0.side > 0 && getRoadDeckInfo(r.u).isSplit;
 
-  // Dropping off the cable: slide down and sideways onto the street lane
-  if ((r.cableFallT || 0) > 0) {
-    r.cableFallT = Math.max(0, r.cableFallT - dt);
-    const p = 1 - r.cableFallT / FALL_TIME;
-    r.visLat = (r.cableFallFrom || 0) * (1 - p * p);
-    r.airLift = R0.elev * (1 - p * p);
-    if (r.cableFallT <= 0) {
-      r.visLat = 0;
-      r.airLift = 0;
-      r.speed *= 0.7;
-      if (isAnyHumanRacer(r)) spawnComicBubble('THUD!', r.worldPos, 'impact', 0.9);
-      if (isLocalHumanRacer(r)) sound.playImpact(0.8);
-    }
-    return;
-  }
-  if (r.recoveryState !== 'none') {
-    r.onCable = false;
-    return;
-  }
-
-  // Grind cable
-  const cp = inZone(R0.cable, r.u);
-  if (cp >= 0 && (onRoof || r.onCable)) {
-    if (!r.onCable) {
-      r.onCable = true;
-      r.cableLean = 0;
-      if (isAnyHumanRacer(r)) spawnComicBubble('GRIND!', r.worldPos, 'action', 1.0);
-      if (isLocalHumanRacer(r)) sound.playHop();
-    }
-    const gust = Math.max(-1, Math.min(1, ((r.lap || 1) * 0.15 + 0.85) * cableGust(t, r.u)));
-    let steer = r.steerAngle || 0;
-    if (!isAnyHumanRacer(r)) {
-      // AI balances; weaker drivers sometimes lose it (decided once per lap)
-      if (r.cableGambleLap !== r.lap) {
-        r.cableGambleLap = r.lap;
-        r.cableGamble = Math.random() < (1 - (r.aiSkill || 0.92)) * 1.4;
+  // Nitro ring: fly through it on the big jump
+  if (RT.ring && r.recoveryState === 'airborne' && r.freeJumpIdx >= 0) {
+    const F = state.courseFeatures.foundry;
+    const J = F && F.jumps[r.freeJumpIdx];
+    if (J && J.def === RT.ring.def) {
+      const rel = _v.copy(r.fallPos).sub(RT.ring.pos);
+      const sNow = rel.dot(RT.ring.fwd);
+      const sPrev = r.ringPrevS;
+      r.ringPrevS = sNow;
+      if (sPrev !== undefined && sPrev < 0 && sNow >= 0) {
+        const miss = rel.addScaledVector(RT.ring.fwd, -sNow).length();
+        if (miss <= RING_R) {
+          RT.ring.pulse = 1;
+          r.nitro = Math.min(100, (r.nitro || 0) + 35);
+          r.padBoostTimer = Math.max(r.padBoostTimer || 0, 1.2);
+          r.ringHitAt = t;
+          if (isAnyHumanRacer(r)) spawnComicBubble(miss < RING_R * 0.4 ? 'BULLSEYE! +35%' : 'RING! +35%', r.fallPos, 'boost', 1.2);
+          if (isLocalHumanRacer(r)) sound.playBoostBlast(true);
+          for (let k = 0; k < 12; k++) {
+            const a2 = (k / 12) * Math.PI * 2;
+            spawnKirbyParticle(RT.ring.pos, _v2.set(Math.cos(a2) * 8, Math.sin(a2) * 8, 0), 'yellow');
+          }
+        }
       }
-      steer = r.cableGamble ? 0 : balancingSteer(r.cableLean, gust);
-      r.steerAngle = steer;
+      return;
     }
-    r.cableLean = stepLean(r.cableLean, steer, gust, dt);
-    r.speed = Math.min(r.speed, CABLE.grindSpeed); // a careful grind, not a sprint
-    const d = deckFor(r.u, R0.side);
-    const centre = d ? (d.min + d.max) / 2 : R0.side * 15.75;
-    r.lat = centre + r.cableLean * 1.2;
-    r.relYaw = 0;
-    r.latVel = 0;
-    r.isDrifting = false;
-    r.cableRoll = r.cableLean * 0.55;
-    if (fallsOff(r.cableLean)) {
-      // Off you go: land on the street lane
-      r.onCable = false;
-      r.cableRoll = 0;
-      const street = deckFor(r.u, -R0.side);
-      const target = street ? (street.min + street.max) / 2 : -R0.side * 15.75;
-      r.cableFallFrom = r.lat - target;
-      r.lat = target;
-      r.cableFallT = FALL_TIME;
-      r.airLift = R0.elev;
-      r.visLat = r.cableFallFrom;
-      if (isAnyHumanRacer(r)) spawnComicBubble('WHOA!', r.worldPos, 'impact', 1.1);
-      if (isLocalHumanRacer(r)) sound.playImpact(0.5);
-    } else if (Math.random() < 0.35) {
-      _v.copy(r.worldPos).add(_v2.set(0, -0.3, 0));
-      spawnKirbyParticle(_v, _v2.set((Math.random() - 0.5) * 3, 2 + Math.random() * 2, (Math.random() - 0.5) * 3), 'krackle');
-    }
-    return;
   }
-  if (r.onCable) {
-    r.onCable = false;
-    r.cableRoll = 0;
-    if (isAnyHumanRacer(r)) spawnComicBubble('NAILED IT!', r.worldPos, 'boost', 1.0);
-    r.nitro = Math.min(100, (r.nitro || 0) + 20);
-    r.padBoostTimer = Math.max(r.padBoostTimer || 0, 0.8);
-  }
+  r.ringPrevS = undefined;
+  if (r.recoveryState !== 'none') return;
 
   // Billboards: smash through on the rooftop lane
   if (onRoof && (r.airLift || 0) < 2) {
@@ -392,11 +372,11 @@ export function getRooftopsHud(r) {
   if (!RT || !r) return null;
   const R0 = RT.def;
   const sp = state.currentCourse.splits[R0.splitIdx];
-  if ((r.cableFallT || 0) > 0) return { val: 'FELL TO THE STREET!', hot: false, warn: true };
-  if (r.onCable) {
-    const lean = r.cableLean || 0;
-    if (Math.abs(lean) > 0.55) return { val: lean > 0 ? 'LEANING ► STEER LEFT!' : 'STEER RIGHT! ◄ LEANING', hot: false, warn: true };
-    return { val: 'BALANCED • HOLD IT', hot: true, warn: false };
+  if ((r.ringHitAt ?? -99) > raceClock() - 1.5) return { val: 'RING! +35% NITRO', hot: true, warn: false };
+  if (RT.ring && r.freeJumpIdx >= 0 && r.recoveryState === 'airborne') return { val: 'AIM FOR THE RING!', hot: true, warn: false };
+  if (RT.ring && (r.lat || 0) * R0.side > 0) {
+    const toLip = wrap01(RT.ring.def.gapStart - r.u);
+    if (toLip < 0.03) return { val: 'BIG JUMP • FULL SPEED!', hot: true, warn: false };
   }
   const ahead = wrap01(sp.start - r.u);
   if (ahead < 0.05) return { val: R0.side < 0 ? '◄ ROOFTOPS • STREET ►' : '◄ STREET • ROOFTOPS ►', hot: true, warn: false };

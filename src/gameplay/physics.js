@@ -25,7 +25,9 @@ import {
   getHalfPipeProfile,
   getCoursePhysics,
   makeTrackQuaternion,
+  isInRoadGap,
 } from '../track/trackEngine.js';
+import { FREE_JUMP, freeJumpTime, launchUpSpeed, du as lapDu } from '../utils/foundryMath.js';
 import { spawnComicBubble, spawnKirbyParticle } from '../fx/fxSystem.js';
 import { laySkidMarks, SKID_MARK_SPACING } from '../fx/skidMarks.js';
 import { advanceImpactFeel, approach01, easeOutBack, exhaustFlame } from '../utils/impactFeel.js';
@@ -225,6 +227,9 @@ export function findLandingDeckAt(pos, hintU, allowShortcut = true, allowJumpDec
             refinedU = THREE.MathUtils.clamp(u + along / state.TRACK_LENGTH, segIdx / numSegs + 0.002, (segIdx + 1) / numSegs - 0.003);
           }
           if (isInsideVoidPit(refinedU, lat, state.courseFeatures.voidPits)) continue;
+          // No landing on road that isn't there (jump gaps): you fall through
+          const deckSide = info.isSplit && info.rightDeck ? (dk === info.leftDeck ? -1 : 1) : 0;
+          if (isInRoadGap(state.currentCourse, refinedU, deckSide)) continue;
           const absDy = Math.abs(dy);
           if (absDy < bestAbsDy) {
             bestAbsDy = absDy;
@@ -330,6 +335,36 @@ export function findLandingDeckAt(pos, hintU, allowShortcut = true, allowJumpDec
   return { hit: bestHit, minFloorY: minFloorH, minFloorH };
 }
 
+// Drive off a jump lip into free flight under real gravity (crossover jumps: Foundry, Asteroid
+// Slalom ring jumps, Rooftops hops, Dreadnought). The car keeps its own speed; the upward kick is
+// set so a car at FREE_JUMP.designSpeed lands just past the gap. Faster cars fly further, slower
+// ones drop into the gap and get rescued. Returns true if the car is now airborne.
+export function launchFreeJump(r, J) {
+  const def = J.def;
+  const L = state.TRACK_LENGTH || 2400;
+  const gapLen = (((def.gapEnd - def.gapStart) % 1) + 1) % 1 * L;
+  const T = freeJumpTime(gapLen);
+  const f = sampleDirectedTrack(r.u, 1);
+  const g = getCoursePhysics(state.currentCourse, r.u, r).gravity || 35;
+  const speed = Math.max(0, r.speed);
+  triggerAirborne(r, false, false, false);
+  if (r.recoveryState !== 'airborne') return false;
+  const airUp = r.airUp;
+  // Height of the road where a design-speed car touches down, relative to the lip
+  const landU = ((def.gapEnd + FREE_JUMP.landPastGapM / L) % 1 + 1) % 1;
+  const dh = sampleTrack(landU).pos.clone().sub(f.pos).dot(airUp);
+  const fwd = f.tan.clone().multiplyScalar(Math.cos(r.relYaw || 0)).addScaledVector(f.right, Math.sin(r.relYaw || 0));
+  fwd.addScaledVector(airUp, -fwd.dot(airUp)).normalize();
+  r.fallPos.copy(r.worldPos).addScaledVector(airUp, 0.25);
+  r.fallVel.copy(fwd).multiplyScalar(speed).addScaledVector(airUp, launchUpSpeed(dh, T, g));
+  r.freeJumpLat = r.lat || 0;
+  r.freeJumpDist = 0;
+  r.freeJumpTan = null;
+  r.crestCooldown = 0.55;
+  if (isLocalHumanRacer(r)) setCaption('AIRBORNE!', 'LAND STRAIGHT', 1.6);
+  return true;
+}
+
 // Launch into Real Gravity Airborne Flight (respects upright AND upside-down gravity frames!)
 export function triggerAirborne(r, fromShortcut = false, fromCrest = false, fromRamp = false) {
   if (r.recoveryState !== 'none' || r.phantomTimer > 0) return;
@@ -418,6 +453,15 @@ export function beginFallToRescue(r) {
     islandRange = [segMin, segMax];
   } else {
     r.rescueTargetU = ((r.airOriginU - 0.012 * dir) % 1 + 1) % 1;
+  }
+  // Dropped into a jump gap: the rescue drone carries you across to the far side (the fall and
+  // rescue are the time penalty), so you never have to re-attempt the jump from a standstill
+  const fellFromJump = r.freeJumpIdx >= 0 && state.courseFeatures.foundry?.jumps[r.freeJumpIdx];
+  if (fellFromJump) {
+    const L = state.TRACK_LENGTH || 2400;
+    const target = ((fellFromJump.def.gapEnd + 8 / L) % 1 + 1) % 1;
+    r.rescueSkipAheadU = Math.max(0.0001, lapDu(target, r.rescueTargetU));
+    r.rescueTargetU = target;
   }
   // Never drop a rescued car onto a split's fork while the decks are still separating: that point
   // sits right on the opening chasm, so a car placed there (often centred) falls straight back in.
@@ -562,6 +606,39 @@ export function updateFallAndRecovery(r, dt, ctrl = null) {
       }
     }
 
+    // Free jumps: the flight turns with the road underneath (as the car would on the ground), so
+    // a jump over a bend lands on the road; on top of that the player steers, and AI aims for its lane
+    if (r.freeJumpIdx >= 0) {
+      const L = state.TRACK_LENGTH || 2400;
+      const vUpNow = r.fallVel.dot(airUp);
+      const vH = r.fallVel.clone().addScaledVector(airUp, -vUpNow);
+      const spdH = vH.length();
+      r.freeJumpDist = (r.freeJumpDist || 0) + spdH * dt;
+      const tNow = sampleTrack(r.airOriginU + r.freeJumpDist / L).tan.clone();
+      tNow.addScaledVector(airUp, -tNow.dot(airUp));
+      if (tNow.lengthSq() > 1e-6) {
+        tNow.normalize();
+        if (r.freeJumpTan) {
+          const turn = Math.atan2(new THREE.Vector3().crossVectors(r.freeJumpTan, tNow).dot(airUp), r.freeJumpTan.dot(tNow));
+          r.fallVel.applyAxisAngle(airUp, turn);
+        }
+        r.freeJumpTan = tNow;
+      }
+      if (!isLocalHumanRacer(r) && spdH > 1) {
+        const ft = sampleTrack(r.airOriginU + (r.freeJumpDist + Math.max(14, spdH * 0.45)) / L);
+        const aim = ft.pos.clone().addScaledVector(ft.right, r.freeJumpLat || 0).sub(r.fallPos);
+        aim.addScaledVector(airUp, -aim.dot(airUp));
+        const cur = r.fallVel.clone().addScaledVector(airUp, -r.fallVel.dot(airUp));
+        if (aim.lengthSq() > 1 && cur.lengthSq() > 1) {
+          aim.normalize();
+          cur.normalize();
+          const ang = Math.atan2(new THREE.Vector3().crossVectors(cur, aim).dot(airUp), cur.dot(aim));
+          const maxTurn = 0.5 * dt;
+          r.fallVel.applyAxisAngle(airUp, THREE.MathUtils.clamp(ang, -maxTurn, maxTurn));
+        }
+      }
+    }
+
     const prevFallPos = r.fallPos.clone();
     r.fallPos.addScaledVector(r.fallVel, dt);
     r.worldPos.copy(r.fallPos);
@@ -593,6 +670,11 @@ export function updateFallAndRecovery(r, dt, ctrl = null) {
         minFloorH: Math.min(scan.minFloorH, endScan.minFloorH),
         minFloorY: Math.min(scan.minFloorH, endScan.minFloorH)
       };
+    }
+    // Off a jump you can only come down on the road around the jump (not on another part of the
+    // lap far below, which would be a shortcut or a big setback): anything else is a fall
+    if (scan.hit && r.freeJumpIdx >= 0 && scan.hit.kind === 'main' && Math.abs(lapDu(scan.hit.u, r.airOriginU)) > 0.12) {
+      scan.hit = null;
     }
     const vyLimit = (scan.hit && scan.hit.kind === 'jumpDeck') ? 6.0 : 3.5;
     const velIntoDeck = scan.hit ? r.fallVel.dot(scan.hit.frame.up) : r.fallVel.dot(airUp);
@@ -691,7 +773,7 @@ export function updateFallAndRecovery(r, dt, ctrl = null) {
     // Only engage Superhero Rescue once the car has genuinely fallen BELOW every possible lower track!
     const originH = Number.isFinite(r.airOriginH) ? r.airOriginH : r.airOriginY;
     const floorRef = Number.isFinite(scan.minFloorH) ? Math.min(scan.minFloorH, originH) : originH;
-    const maxAirT = (isGliding || r.airUsedGlide || airPhys.gravity < 20) ? 5.6 : 2.2;
+    const maxAirT = (isGliding || r.airUsedGlide || airPhys.gravity < 20) ? 5.6 : (r.freeJumpIdx >= 0 ? 3.6 : 2.2);
     if (r.fallPos.dot(airUp) < floorRef - 18 || r.airTime > maxAirT) {
       r.glideTimer = 0;
       r.airUsedGlide = false;
@@ -860,7 +942,7 @@ export function syncRacerStatusVisuals(r, dt) {
     r.visual.dizzyRing.visible = showDizzy;
     if (showDizzy) r.visual.dizzyRing.rotation.y += dt * 7.5;
   }
-  if (r.visual.gliderWings) r.visual.gliderWings.visible = (r.glideTimer || 0) > 0 || ((r.airLift || 0) > 0.5 && !(r.foundryJumpIdx >= 0) && !((r.cableFallT || 0) > 0));
+  if (r.visual.gliderWings) r.visual.gliderWings.visible = (r.glideTimer || 0) > 0 || ((r.airLift || 0) > 0.5 && !(r.foundryJumpIdx >= 0));
 }
 
 // Driving on an Elevated Upper Shorter Golden Sky-Bridge (supports Player 1, Player 2 & AI!)
@@ -1437,14 +1519,14 @@ export function updateRacerTransform(r, dt) {
   // Add smooth per-racer riftFlipOrbitAngle (0 -> PI) ONLY on the car currently spinning through the Rift!
   const visualYaw = -(r.relYaw || 0) - (r.driftSlip || 0) + (r.spinAngle || 0) + stunJolt + (r.riftFlipTimer > 0 ? r.riftFlipOrbitAngle : 0);
   const yawQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), visualYaw);
-  const rollAmt = (r.steerAngle * 0.08) + ((r.driftSlip || 0) * 0.25) + (r.onCable ? (r.cableRoll || 0) : 0);
+  const rollAmt = (r.steerAngle * 0.08) + ((r.driftSlip || 0) * 0.25);
   const rollQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), rollAmt);
 
   r.visual.root.position.copy(pos);
   r.visual.root.quaternion.copy(trackQuat).multiply(pipeQuat).multiply(yawQuat).multiply(rollQuat);
   // Updraft Canyon: pitch the nose along the flight arc (up on the climb, down on the descent)
   if (r.airPitch) r.visual.root.quaternion.multiply(_airPitchQuat.setFromAxisAngle(_xAxis, -r.airPitch));
-  if (r.visual.gliderWings) r.visual.gliderWings.visible = (r.glideTimer || 0) > 0 || ((r.airLift || 0) > 0.5 && !(r.foundryJumpIdx >= 0) && !((r.cableFallT || 0) > 0));
+  if (r.visual.gliderWings) r.visual.gliderWings.visible = (r.glideTimer || 0) > 0 || ((r.airLift || 0) > 0.5 && !(r.foundryJumpIdx >= 0));
 
   if (r.phantomTimer > 0) {
     r.visual.root.visible = true;
@@ -2350,13 +2432,13 @@ export function updateCourseFeatures(dt, time) {
     if (simulatedHere) applyThermalToRacer(r, THERMAL_EVENTS);
 
     // Crossfire Foundry: jumps, landings, pistons, conveyors, slag
-    if (simulatedHere) applyFoundryToRacer(r, dt);
+    if (simulatedHere) applyFoundryToRacer(r, dt, launchFreeJump);
 
     // Dreadnought Run: blast doors, mag-rails, closing trench walls
     if (simulatedHere) applyDreadnoughtToRacer(r);
 
-    // Metropolis Rooftops: grind cable, billboards, dropping to the street
-    if (simulatedHere) applyRooftopsToRacer(r, dt);
+    // Metropolis Rooftops: Nitro ring on the big jump, billboards
+    if (simulatedHere) applyRooftopsToRacer(r);
 
     // Storm Coast: slick storm puddles / dawn boost puddles (per car's own lap)
     if (simulatedHere) applyStormToRacer(r, (rr) => {

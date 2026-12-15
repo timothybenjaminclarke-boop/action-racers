@@ -27,8 +27,7 @@ const inwardSign = (i) => {
 };
 
 describe('Maelstrom layout', () => {
-  it('replaces Galactic Warpway in the same Cosmic Cup slot', () => {
-    expect(COURSES.find((c) => c.id === 'space')).toBeUndefined();
+  it('holds its Cosmic Cup slot (Galactic Warpway came back in Storm Coast\'s slot)', () => {
     expect(COURSES.indexOf(course)).toBe(4);
     expect(GRAND_PRIXS.find((g) => g.id === 'cosmic').courseIndices).toContain(4);
   });

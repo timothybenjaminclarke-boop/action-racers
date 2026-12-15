@@ -10,7 +10,7 @@
 //
 // Original slots:  #03 phantom (Titan Cup)   #07 atlantis (Justice Cup)   #08 themyscira (Titan Cup)
 //                  #11 oa (Cosmic Cup)       #12 watchtower (Cosmic Cup)  #13 blackhole (Infinity Cup)
-//                  #15 wormhole (Infinity Cup)   #05 space / Galactic Warpway (Cosmic Cup, 2026-12: replaced by Maelstrom)
+//                  #15 wormhole (Infinity Cup)   #11 storm / Storm Coast (Cosmic Cup, 2026-12: replaced by Galactic Warpway, which came back)
 //                  #09 apokolips / Apokolips Forge (Titan Cup, 2026-12: replaced by Crossfire Foundry)
 //                  #16 starbattle / Star-Fleet Clash (Infinity Cup, 2026-12: replaced by Dreadnought Run)
 // Why retired (see play-test notes): watchtower had a glide-pad respawn loop (73 AI falls in
@@ -503,88 +503,6 @@ export const RETIRED_COURSES = [
     itemRows: [0.06, 0.32, 0.46, 0.53, 0.78, 0.90, 0.96]
   },
   {
-    id: 'space',
-    issueNum: 5,
-    coverTitle: 'GALACTIC WARPWAY',
-    coverSub: 'GRAVITY PORTALS',
-    bannerTitle: 'GALACTIC WARPWAY GP',
-    mapTitle: 'GALACTIC WARPWAY',
-    theme: 'space',
-    mechanicLabel: '✦ GRAVITY PORTALS',
-    mechanicHint: 'PORTALS FLIP GRAVITY',
-    invertedSegments: [1],
-    width: 28,
-    samples: 640, // 4 floating disconnected cosmic streets x 160 samples each!
-    finishU: 0.095, // Checkered Finish Line sits down Street 0 runway AFTER exiting the Homegate Portal!
-    fogColor: 0x05071a,
-    fogDensity: 0.00048,
-    abyssColor: 0x02030b,
-    // 4 FLOATING COSMIC STREETS LINKED BY CHOICE PORTALS — Homegate warps to start of Street 0, then sprint across Checkered Finish Line!
-    segments: [
-      // Street 0 (u: 0.00 -> 0.25): ARRIVAL PORTAL -> STARPORT FINISH RUNWAY -> Twin Choice Portal #1
-      [
-        new THREE.Vector3(0,    30,  220),
-        new THREE.Vector3(0,    30,    5),
-        new THREE.Vector3(18,   34, -175),
-        new THREE.Vector3(125,  42, -295)
-      ],
-      // Street 1 (u: 0.25 -> 0.50): NEBULA EXPRESS (Left +12m) vs ASTEROID BELT (Right -10m)
-      [
-        new THREE.Vector3(420, 118, -210),
-        new THREE.Vector3(475, 112,  -10),
-        new THREE.Vector3(415, 106,  185),
-        new THREE.Vector3(270, 110,  305)
-      ],
-      // Street 2 (u: 0.50 -> 0.75): WORMHOLE CANYON (Left -8m) vs HYPERLANE (Right +11m)
-      [
-        new THREE.Vector3(-240, 158,  250),
-        new THREE.Vector3(-340, 134,   70),
-        new THREE.Vector3(-320,  92, -125),
-        new THREE.Vector3(-205,  76, -285)
-      ],
-      // Street 3 (u: 0.75 -> 1.00): SUPERNOVA RETURNWAY -> Homegate Warp back to Street 0 Start!
-      [
-        new THREE.Vector3(-95,  88,  415),
-        new THREE.Vector3(85,   74,  485),
-        new THREE.Vector3(175,  52,  365),
-        new THREE.Vector3(85,   40,  235)
-      ]
-    ],
-    sectorNames: [
-      ['STARPORT FINISH RUNWAY', 'STARPORT FINISH RUNWAY'],
-      ['NEBULA EXPRESS (UPPER)', 'ASTEROID BELT (LOWER)'],
-      ['WORMHOLE CANYON (LOW)', 'COSMIC HYPERLANE (HIGH)'],
-      ['SUPERNOVA RUN (LEFT)', 'SUPERNOVA RUN (RIGHT)']
-    ],
-    splits: [
-      { start: 0.252, end: 0.496, maxGap: 13.0, extraOut: 21.0, leftElev: 12.0, rightElev: -10.0 },
-      { start: 0.502, end: 0.746, maxGap: 12.5, extraOut: 20.0, leftElev: -8.0, rightElev: 11.0 },
-      { start: 0.785, end: 0.945, maxGap: 6.5,  extraOut: 13.0, leftElev: 5.0,  rightElev: -4.5 }
-    ],
-    openDropZones: [
-      { start: 0.25, end: 0.50 },
-      { start: 0.50, end: 0.75 },
-      { start: 0.78, end: 0.95 }
-    ],
-    controlPoints: [],
-    boostPads: [
-      { u: 0.045, lat: 0 },     // Final Homegate Sprint Boost right into the Finish Line!
-      { u: 0.145, lat: 0 },
-      { u: 0.205, lat: -5.5 },  // Aim Left Cyan Portal
-      { u: 0.205, lat:  5.5 },  // Aim Right Gold Portal
-      { u: 0.33,  lat: -21.0 },
-      { u: 0.34,  lat:  21.0 },
-      { u: 0.43,  lat:  21.0 },
-      { u: 0.58,  lat: -20.5 },
-      { u: 0.67,  lat: -20.5 },
-      { u: 0.62,  lat:  20.5 },
-      { u: 0.84,  lat: -14.0 },
-      { u: 0.86,  lat:  14.0 },
-      { u: 0.96,  lat: 0 }
-    ],
-    itemRows: [0.15, 0.31, 0.41, 0.57, 0.68, 0.82, 0.91]
-  },
-  {
     id: 'apokolips',
     issueNum: 9,
     coverTitle: 'APOKOLIPS FORGE',
@@ -734,5 +652,80 @@ export const RETIRED_COURSES = [
       { u: 0.96, lat: 0 }
     ],
     itemRows: [0.09, 0.27, 0.47, 0.64, 0.80, 0.94]
+  },
+  {
+    // Retired 2026-12: Galactic Warpway took this slot back (#11, Cosmic Cup).
+    // STORM COAST (replaced Oa Lantern Citadel; original archived in archive/retired-tracks.js)
+    // A cliff-top coast road where the weather changes every lap. Lap 1: clear golden evening.
+    // Lap 2: a storm rolls in (rain, lightning) and clearly outlined puddles turn slick: drifts
+    // charge faster and slide further. Lap 3: dawn, and the drying puddles become boost strips.
+    // Puddle effects follow each car's own lap, so racers on different laps are treated fairly.
+    id: 'storm',
+    flyoverShots: [{ kind: 'side', u: 0.31, side: -1 }, { kind: 'chase', u: 0.41 }], // pre-race flyover signature shots
+    issueNum: 11,
+    coverTitle: 'STORM COAST',
+    coverSub: 'WEATHER EVERY LAP',
+    bannerTitle: 'STORM COAST GP',
+    mapTitle: 'STORM COAST',
+    theme: 'storm',
+    mechanicLabel: '⛈ WEATHER',
+    mechanicHint: 'STORM PUDDLES DRIFT • DAWN PUDDLES BOOST',
+    width: 28,
+    samples: 600,
+    fogColor: 0x6b4a5a,
+    fogDensity: 0.0006,
+    abyssColor: 0x0d2433,
+    splits: [],
+    openDropZones: [],
+    coastX: 495,
+    // Puddles: centre u / lat, half-length (m) along the road, half-width (m) across it
+    puddles: [
+      { u: 0.054, lat: -4, halfLen: 9, halfW: 4 },
+      { u: 0.1241, lat: 5, halfLen: 9, halfW: 4 },
+      { u: 0.2151, lat: -3, halfLen: 10, halfW: 4.5 },
+      { u: 0.3071, lat: 4, halfLen: 9, halfW: 4 },
+      { u: 0.3653, lat: -5, halfLen: 9, halfW: 4 },
+      { u: 0.4667, lat: 3, halfLen: 10, halfW: 4.5 },
+      { u: 0.5234, lat: -4, halfLen: 9, halfW: 4 },
+      { u: 0.5997, lat: 5, halfLen: 9, halfW: 4 },
+      { u: 0.6818, lat: -2, halfLen: 10, halfW: 4.5 },
+      { u: 0.7395, lat: 4, halfLen: 9, halfW: 4 },
+      { u: 0.8285, lat: -5, halfLen: 9, halfW: 4 },
+      { u: 0.9177, lat: 3, halfLen: 10, halfW: 4.5 }
+    ],
+    controlPoints: [
+      new THREE.Vector3(-44, 24, 230),
+      new THREE.Vector3(11, 24, -60),
+      new THREE.Vector3(70, 26, -150),
+      new THREE.Vector3(30, 28, -225),
+      new THREE.Vector3(99, 32, -300),
+      new THREE.Vector3(200, 39, -320),
+      new THREE.Vector3(275, 46, -400),
+      new THREE.Vector3(380, 53, -330),
+      new THREE.Vector3(455, 52, -190),
+      new THREE.Vector3(400, 45, -90),
+      new THREE.Vector3(460, 37, 10),
+      new THREE.Vector3(410, 30, 120),
+      new THREE.Vector3(455, 25, 230),
+      new THREE.Vector3(396, 25, 341),
+      new THREE.Vector3(300, 28, 420),
+      new THREE.Vector3(242, 31, 500),
+      new THREE.Vector3(140, 33, 460),
+      new THREE.Vector3(55, 33, 530),
+      new THREE.Vector3(-40, 31, 475),
+      new THREE.Vector3(-110, 29, 495),
+      new THREE.Vector3(-180, 27, 425),
+      new THREE.Vector3(-135, 26, 350),
+      new THREE.Vector3(-120, 25, 280)
+    ],
+    boostPads: [
+      { u: 0.0899, lat: 0 },
+      { u: 0.2663, lat: 0 },
+      { u: 0.4984, lat: 0 },
+      { u: 0.6444, lat: 0 },
+      { u: 0.7955, lat: -2 },
+      { u: 0.9563, lat: 0 }
+    ],
+    itemRows: [0.0316, 0.1695, 0.4025, 0.5667, 0.7219, 0.8635]
   },
 ];
