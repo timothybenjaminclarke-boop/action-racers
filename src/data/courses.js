@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildRingLayout } from '../utils/asteroidRingMath.js';
 
 export function makeVerticalLoopPoints(x0, y0, z0, radius = 54, latShift = 48, steps = 17, headingZ = -1) {
   const pts = [];
@@ -956,73 +957,55 @@ export const COURSES = [
     ],
     itemRows: [0.09, 0.24, 0.44, 0.66, 0.78, 0.91]
   },
-  {
-    id: 'asteroids',
-    issueNum: 14,
-    coverTitle: 'ASTEROID SLALOM',
-    coverSub: 'GRAVITY DRIFT & ROCKS',
-    bannerTitle: 'ASTEROID SLALOM GP',
-    mapTitle: 'ASTEROID SLALOM',
-    theme: 'asteroids',
-    mechanicLabel: '☄ ORBIT DRIFT',
-    mechanicHint: 'DRIFT PLANETS • SMASH ROCKS',
-    hasPlanetGravityApex: true,
-    width: 28,
-    samples: 620,
-    fogColor: 0x050e24,
-    fogDensity: 0.00048,
-    abyssColor: 0x020612,
-    rollingAsteroids: [
-      { u: 0.07, speed: 1.35, amp: 9.5, phase: 0.0 },
-      { u: 0.26, speed: 1.55, amp: 9.2, phase: 1.8 },
-      { u: 0.41, speed: 1.45, amp: 9.0, phase: 3.1 },
-      { u: 0.56, speed: 1.65, amp: 9.5, phase: 0.9 },
-      { u: 0.72, speed: 1.40, amp: 9.2, phase: 2.5 },
-      { u: 0.91, speed: 1.60, amp: 9.4, phase: 4.1 }
-    ],
-    splits: [
-      { start: 0.44, end: 0.55, maxGap: 5.8, extraOut: 12.0, leftElev: 4.5, rightElev: -3.5 }
-    ],
-    openDropZones: [
-      { start: 0.43, end: 0.56 }
-    ],
-    // Planet-hugging Slalom Drift Bonus Zones (drifting past these apexes awards Nitro + Speed Kick!)
-    driftZones: [
-      { start: 0.12, end: 0.24, side: 1,  label: 'COBALT GIANT SLALOM' },
-      { start: 0.28, end: 0.39, side: 1,  label: 'CRIMSON MARS SLALOM' },
-      { start: 0.58, end: 0.69, side: -1, label: 'KRYPTON MOON SLALOM' },
-      { start: 0.74, end: 0.86, side: 1,  label: 'HELIOS RING SLALOM' }
-    ],
-    controlPoints: [
-      new THREE.Vector3(0,    30,  160),  // 0: Asteroid Launch Straight
-      new THREE.Vector3(0,    30,  -55),  // 1: Belt Entry
-      new THREE.Vector3(-105, 36, -195),  // 2: Slalom Loop #1 Left (around Cobalt Giant!)
-      new THREE.Vector3(-5,   42, -345),  // 3: Slalom #1 North Apex
-      new THREE.Vector3(175,  46, -295),  // 4: Drift Switch Crossover!
-      new THREE.Vector3(255,  40, -145),  // 5: Slalom Loop #2 Right (around Crimson Mars!)
-      new THREE.Vector3(435,  34, -135),  // 6: Slalom #2 East Apex
-      new THREE.Vector3(520,  28,   25),  // 7: East Asteroid Belt Rim
-      new THREE.Vector3(445,  32,  195),  // 8: Asteroid Fracture Split (Upper Crystal vs Lower Crater)
-      new THREE.Vector3(290,  38,  285),  // 9: Split Exit into Slalom #3
-      new THREE.Vector3(175,  30,  175),  // 10: Slalom Loop #3 Left (around Emerald Moon!)
-      new THREE.Vector3(45,   22,  295),  // 11: South Drift Switch!
-      new THREE.Vector3(-75,  26,  445),  // 12: Slalom Loop #4 Right (around Golden Helios!)
-      new THREE.Vector3(-235, 34,  410),  // 13: Slalom #4 West Apex
-      new THREE.Vector3(-225, 32,  265),  // 14: Sweeping Return Apex
-      new THREE.Vector3(-85,  30,  260)   // 15: Align onto Asteroid Straight
-    ],
-    boostPads: [
-      { u: 0.04,  lat: 0 },
-      { u: 0.16,  lat: 5.0 },
-      { u: 0.33,  lat: -5.0 },
-      { u: 0.49,  lat: -13.5 },
-      { u: 0.50,  lat:  13.5 },
-      { u: 0.64,  lat: 5.0 },
-      { u: 0.79,  lat: -5.0 },
-      { u: 0.94,  lat: 0 }
-    ],
-    itemRows: [0.095, 0.235, 0.435, 0.52, 0.695, 0.875]
-  },
+  (() => {
+    // Ring roads round eight small planets, joined by jumps (layout math: utils/asteroidRingMath.js)
+    const lay = buildRingLayout();
+    const arcAt = (pl, f) => +(pl.arc.start + (pl.arc.end - pl.arc.start) * f).toFixed(4);
+    const outer = lay.planets.filter((pl) => pl.outer);
+    return {
+      id: 'asteroids',
+      issueNum: 14,
+      coverTitle: 'ASTEROID SLALOM',
+      coverSub: 'RING ROADS & JUMPS',
+      bannerTitle: 'ASTEROID SLALOM GP',
+      mapTitle: 'ASTEROID SLALOM',
+      theme: 'asteroids',
+      mechanicLabel: '☄ RING RUN',
+      mechanicHint: 'RIDE THE RINGS • JUMP THE GAPS',
+      hasPlanetGravityApex: true,
+      width: 28,
+      samples: 640,
+      fogColor: 0x050e24,
+      fogDensity: 0.00048,
+      abyssColor: 0x020612,
+      // Planets (centre, size, colours) and the u-range of road on each one's ring, for the decor
+      ringPlanets: lay.planets.map((pl) => ({
+        name: pl.name, x: pl.x, y: pl.y, z: pl.z, r: pl.r, col: pl.col, em: pl.em, ring: pl.ring,
+        side: pl.s, arc: pl.arc
+      })),
+      // The road stops between rings: every car flies the gap on a real gravity arc
+      crossoverJumps: lay.jumps.map(({ takeoffU, landU, height, gapStart, gapEnd }) => ({ takeoffU, landU, height, gapStart, gapEnd })),
+      rollingAsteroids: outer.map((pl, k) => ({ u: arcAt(pl, 0.55), speed: 1.35 + 0.1 * k, amp: 9.2, phase: 1.3 * k })),
+      splits: [],
+      openDropZones: [],
+      // Slalom: every ring bends the other way. Drifting round a planet (it's on the inside of the
+      // bend) awards Nitro + a speed kick.
+      driftZones: lay.planets.map((pl) => ({
+        start: arcAt(pl, 0.12), end: arcAt(pl, 0.88), side: pl.s, label: `${pl.name} RING SLALOM`
+      })),
+      controlPoints: lay.points.map((p) => new THREE.Vector3(p.x, p.y, p.z)),
+      boostPads: [
+        // A kick into every jump, and one on the apex of each big outer ring (on the planet side)
+        ...lay.jumps.map((j) => ({ u: +(j.takeoffU - 0.006).toFixed(4), lat: 0 })),
+        ...outer.map((pl) => ({ u: arcAt(pl, 0.4), lat: pl.s * 6 }))
+      ],
+      itemRows: lay.planets.map((pl) => arcAt(pl, pl.outer ? 0.75 : 0.5)),
+      flyoverShots: [
+        { kind: 'side', u: +(lay.jumps[0].takeoffU - 0.01).toFixed(4), side: -1 },
+        { kind: 'chase', u: arcAt(lay.planets[2], 0.2) }
+      ]
+    };
+  })(),
   {
     id: 'wormhole',
     issueNum: 15,
@@ -1047,10 +1030,17 @@ export const COURSES = [
       { start: 0.86, end: 0.94, maxGap: 4.8, extraOut: 1.0, leftElev: 1.8, rightElev: 0.0 } // narrow: sits on a ~17 m hairpin
     ],
     openDropZones: [],
-    // Two smooth 360° Forward Corkscrew Barrel-Twists inside the Wormhole!
+    // Two smooth 360° Forward Corkscrew Barrel-Twists inside the Wormhole, plus a full roll on
+    // every fork: both branches spin round the shared centre line together (a double helix).
+    // Each fork roll sits inside the part of the split where the decks are fully apart
+    // (22%..78% of the split), so the decks separate flat, roll 360°, and merge flat.
     corkscrewTwistZones: [
       { start: 0.07, end: 0.24, turns: 1 },
-      { start: 0.55, end: 0.72, turns: -1 }
+      { start: 0.2942, end: 0.3558, turns: -1 },
+      { start: 0.4320, end: 0.4880, turns: 1 },
+      { start: 0.55, end: 0.72, turns: -1 },
+      { start: 0.7598, end: 0.8102, turns: 1 },
+      { start: 0.8776, end: 0.9224, turns: -1 }
     ],
     controlPoints: [
       new THREE.Vector3(0,    34,  170),  // 0: Wormhole Mouth Start

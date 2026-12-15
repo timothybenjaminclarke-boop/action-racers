@@ -539,9 +539,21 @@ export function updateHUD(dt, getSortedRacersFn) {
       val = dilated ? 'TIME DILATION' : 'GRAVITY WELL';
       warn = dilated;
     } else if (c.id === 'asteroids') {
-      label = '☄ APEX DRIFT';
-      val = primary.apexDriftBonusTimer > 0 ? 'SLALOM BOOST!' : 'DRIFT PLANETS';
-      hot = primary.apexDriftBonusTimer > 0;
+      label = '☄ RING RUN';
+      const rampAhead = (c.crossoverJumps || []).some((j) => {
+        const ahead = (((j.takeoffU - primary.u) % 1) + 1) % 1;
+        return ahead < 0.022;
+      });
+      if (primary.foundryJumpIdx >= 0) {
+        val = 'AIRBORNE • LAND STRAIGHT';
+        hot = true;
+      } else if (rampAhead) {
+        val = 'JUMP AHEAD • LINE UP';
+        hot = true;
+      } else {
+        val = primary.apexDriftBonusTimer > 0 ? 'SLALOM BOOST!' : 'DRIFT THE PLANETS';
+        hot = primary.apexDriftBonusTimer > 0;
+      }
     } else if (c.id === 'wormhole') {
       label = '🌀 CORKSCREW';
       val = '360° GRAVITY';

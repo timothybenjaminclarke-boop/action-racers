@@ -114,3 +114,12 @@ export function contactTier(strength) {
   if (strength < 13) return 'bump';
   return 'smash';
 }
+
+/**
+ * A car riding a tethered arc (crossover jumps, updrafts) is in the air: no throttle, brake or
+ * coast drag until it lands. It keeps the speed it took off with, so the arc plays out as a real
+ * ballistic flight and the car can't be stopped or slowed in mid-air.
+ */
+export function inTetheredFlight(r) {
+  return (r.foundryJumpIdx ?? -1) >= 0 || ((r.thermalIdx ?? -1) >= 0 && (r.airLift || 0) > 0.5);
+}

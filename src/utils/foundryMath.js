@@ -32,10 +32,21 @@ export function jumpProgress(j, u) {
   return inZone({ start: j.takeoffU, end: j.landU }, u);
 }
 
-/** Height above the road at arc progress p (0..1): a smooth hump peaking at j.height. */
+/**
+ * Height above the road at arc progress p (0..1): a parabola peaking at j.height. A car keeps its
+ * speed in the air (no throttle or brake until it lands), so p advances evenly in time and this is
+ * a true ballistic arc: constant downward acceleration, rising fast off the lip and dropping faster
+ * and faster onto the landing.
+ */
 export function jumpHeight(j, p) {
   if (p <= 0 || p >= 1) return 0;
-  return j.height * Math.sin(Math.PI * p);
+  return 4 * j.height * p * (1 - p);
+}
+
+/** Slope of the arc (height gained per metre along the road) at progress p over a span of spanLen metres. */
+export function jumpSlope(j, p, spanLen) {
+  if (p <= 0 || p >= 1 || !(spanLen > 0)) return 0;
+  return (4 * j.height * (1 - 2 * p)) / spanLen;
 }
 
 /** True when a car moving prevU -> u crossed the takeoff line this frame (forward only). */
