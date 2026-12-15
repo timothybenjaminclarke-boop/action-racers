@@ -23,6 +23,7 @@ import {
   inZone,
   jumpProgress,
   jumpHeight,
+  jumpSlope,
   crossesTakeoff,
   landingGrade,
   pistonPhase,
@@ -443,8 +444,10 @@ export function applyFoundryToRacer(r, dt) {
     } else {
       r.airLift = jumpHeight(J.def, p);
       const spanLen = wrap01(J.def.landU - J.def.takeoffU) * (state.TRACK_LENGTH || 2400);
-      r.airPitch = Math.atan((J.def.height * Math.PI / spanLen) * Math.cos(Math.PI * p)) * 0.8;
-      r.speed = Math.max(r.speed, 30); // momentum carries you over the gap
+      r.airPitch = Math.atan(jumpSlope(J.def, p, spanLen)) * 0.8;
+      // Momentum carries you over the gap: the physics step leaves speed alone while you fly
+      // (see inTetheredFlight), so braking can no longer park a car in mid-air.
+      r.speed = Math.max(r.speed, 30);
     }
   } else {
     for (const J of F.jumps) {

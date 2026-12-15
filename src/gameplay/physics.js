@@ -58,6 +58,7 @@ import {
   sideImpulse,
   rearEndTransfer,
   contactTier,
+  inTetheredFlight,
 } from '../utils/physicsMath.js';
 import {
   setCaption,
@@ -1722,15 +1723,19 @@ export function updateHumanRacerPhysics(r, ctrl, dt) {
   const speedBeforeThrottle = r.speed;
   const accelRate = (superActive ? (78 * effBoost) : (boosting ? (68 * effBoost) : 32)) * st.accelMult * slowFactor;
   r.trackBoostBonus = Math.max(0, (r.trackBoostBonus || 0) - 24 * dt);
+  const flying = inTetheredFlight(r);
+  if (flying) r.brakeInput = false;
 
-  if (accelInput > 0 || boosting) {
+  if (flying) {
+    // In the air: momentum only (see inTetheredFlight)
+  } else if (accelInput > 0 || boosting) {
     r.speed += accelRate * dt;
   } else if (accelInput < 0) {
     r.speed -= 42 * dt;
   } else {
     r.speed -= r.speed * 0.78 * dt;
   }
-  if (r.speed > topSpeed) {
+  if (!flying && r.speed > topSpeed) {
     // On the Maelstrom climb, carried speed bleeds off physically instead of snapping to the cap
     if (maelInfo && maelGrade > 0.04) {
       r.speed = speedBeforeThrottle > topSpeed ? climbBleed(maelInfo.def, speedBeforeThrottle, topSpeed, dt) : topSpeed;
@@ -2847,7 +2852,9 @@ export function updateAIRacer(r, dt) {
   }
   aiTarget += (r.trackBoostBonus || 0) * 0.7;
   r.trackBoostBonus = Math.max(0, (r.trackBoostBonus || 0) - 24 * dt);
-  r.speed = THREE.MathUtils.lerp(r.speed, aiTarget, Math.min(1, dt * (statusScale < 0.8 ? 7.5 : 2.8 * (r.stats?.accelMult || 1))));
+  if (!inTetheredFlight(r)) {
+    r.speed = THREE.MathUtils.lerp(r.speed, aiTarget, Math.min(1, dt * (statusScale < 0.8 ? 7.5 : 2.8 * (r.stats?.accelMult || 1))));
+  }
 
   const aheadU = ((r.u + 0.055 * dir) % 1 + 1) % 1;
   const aheadInfo = getRoadDeckInfo(aheadU);

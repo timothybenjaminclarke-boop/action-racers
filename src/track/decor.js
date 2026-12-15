@@ -1176,41 +1176,163 @@ export function buildBlackHoleDecor(_course) {
   }
 }
 
-export function buildAsteroidsDecor(_course) {
+export function buildAsteroidsDecor(course) {
   const rand = makeSeededRand(2042);
   const cyanNeon = new THREE.MeshBasicMaterial({ color: PALETTE.cyan });
   const goldNeon = new THREE.MeshBasicMaterial({ color: PALETTE.yellow });
   const emeraldNeon = new THREE.MeshBasicMaterial({ color: PALETTE.emerald });
   const crimsonNeon = new THREE.MeshBasicMaterial({ color: PALETTE.crimson });
+  const ringNeon = { cyan: cyanNeon, gold: goldNeon, emerald: emeraldNeon, crimson: crimsonNeon };
 
-  // 4 COLOSSAL SLALOM LANDMARK PLANETS positioned right inside each rhythmic snake drift bend!
-  const planets = [
-    { x: 55,   y: 52, z: -185, r: 44, col: 0x1565c0, em: 0x082a5c, ringCol: cyanNeon,    ringR: 68, tilt: 0.38 }, // Cobalt Ringed Gas Giant
-    { x: 345,  y: 48, z: -25,  r: 38, col: 0xd84315, em: 0x5c1406, ringCol: goldNeon,    ringR: 58, tilt: -0.32 }, // Crimson Volcanic Mars-World
-    { x: 165,  y: 42, z: 335,  r: 34, col: 0x00897b, em: 0x003d33, ringCol: emeraldNeon, ringR: 52, tilt: 0.44 }, // Emerald Krypton Moon
-    { x: -145, y: 50, z: 355,  r: 32, col: 0xffb300, em: 0x664000, ringCol: crimsonNeon, ringR: 46, tilt: -0.36 } // Golden Helios Dwarf Planet
-  ];
+  // Ring-road planets: each small planet sits in the middle of the ring the road runs on.
+  // The ring is drawn as glowing bands and neon hoops in the ring's (slightly tilted) plane, so the
+  // stretch of road on it reads as one lane of the ring.
+  const halfW = course.width * 0.5;
+  const planets = (course.ringPlanets || []).map((pl) => {
+    // Ring plane through the arc of road: fit y = y0 + a*dx + b*dz to the road on this ring
+    const N = state.TRACK_SAMPLES;
+    let sxx = 0, sxz = 0, szz = 0, sxy = 0, szy = 0, sy = 0, n = 0, rho = 0;
+    const i0 = Math.floor(pl.arc.start * N);
+    const i1 = Math.ceil(pl.arc.end * N);
+    for (let i = i0; i <= i1; i++) {
+      const p = state.trackFrames[((i % N) + N) % N].pos;
+      const dx = p.x - pl.x, dz = p.z - pl.z;
+      sxx += dx * dx; sxz += dx * dz; szz += dz * dz;
+      sy += p.y; n++;
+      rho += Math.hypot(dx, dz);
+    }
+    const yMean = sy / n;
+    for (let i = i0; i <= i1; i++) {
+      const p = state.trackFrames[((i % N) + N) % N].pos;
+      const dx = p.x - pl.x, dz = p.z - pl.z;
+      sxy += dx * (p.y - yMean); szy += dz * (p.y - yMean);
+    }
+    const det = sxx * szz - sxz * sxz;
+    const a = Math.abs(det) > 1e-6 ? (sxy * szz - szy * sxz) / det : 0;
+    const b = Math.abs(det) > 1e-6 ? (szy * sxx - sxy * sxz) / det : 0;
+    rho /= n;
+    // Plane height at the planet centre (mean offsets of the arc points cancel out only roughly)
+    let mx = 0, mz = 0;
+    for (let i = i0; i <= i1; i++) {
+      const p = state.trackFrames[((i % N) + N) % N].pos;
+      mx += p.x - pl.x; mz += p.z - pl.z;
+    }
+    const yC = yMean - a * (mx / n) - b * (mz / n);
+    return { ...pl, a, b, rho, yC };
+  });
+
+  const bandTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 8;
+    const g = c.getContext('2d');
+    for (let x = 0; x < 256; x++) {
+      const t = x / 255;
+      const stripe = 0.55 + 0.45 * Math.sin(t * Math.PI * 9) * Math.sin(t * Math.PI * 23 + 1.1);
+      const edge = Math.min(1, t * 6, (1 - t) * 6);
+      g.fillStyle = `rgba(255,255,255,${(0.18 + 0.5 * stripe) * edge})`;
+      g.fillRect(x, 0, 1, 8);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  })();
+  // RingGeometry UVs are planar; remap so u runs across the band (radial stripes)
+  function bandGeometry(rIn, rOut) {
+    const geo = new THREE.RingGeometry(rIn, rOut, 96, 1);
+    const pos = geo.attributes.position;
+    const uv = geo.attributes.uv;
+    for (let k = 0; k < pos.count; k++) {
+      const r = Math.hypot(pos.getX(k), pos.getY(k));
+      uv.setXY(k, (r - rIn) / (rOut - rIn), 0.5);
+    }
+    return geo;
+  }
+
+  const up = new THREE.Vector3(0, 0, 1);
   planets.forEach((pl) => {
-    // Double-check clearance so even planetary rings never clip the asteroid road!
-    const minClear = minDistToCurrentTrack(pl.x, pl.z);
-    const safeRingR = Math.min(pl.ringR, Math.max(pl.r + 6, minClear - 18));
-    const safeR = Math.min(pl.r, Math.max(16, safeRingR - 14));
     const pivot = new THREE.Group();
-    pivot.position.set(pl.x, pl.y, pl.z);
+    pivot.position.set(pl.x, pl.yC, pl.z);
+    worldGroup.add(pivot);
+
     const sphere = new THREE.Mesh(
-      new THREE.SphereGeometry(safeR, 22, 16),
+      new THREE.SphereGeometry(pl.r, 24, 18),
       toonMat(pl.col, { emissive: pl.em, emissiveIntensity: 0.45 })
     );
-    attachInkOutline(sphere, 1.3);
-    const ring1 = new THREE.Mesh(new THREE.TorusGeometry(safeRingR, 3.2, 8, 36), pl.ringCol);
-    ring1.rotation.x = Math.PI * 0.44;
-    ring1.rotation.y = pl.tilt;
-    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(safeRingR * 0.86, 1.4, 6, 32), goldNeon);
-    ring2.rotation.x = Math.PI * 0.44;
-    ring2.rotation.y = pl.tilt;
-    pivot.add(sphere, ring1, ring2);
-    worldGroup.add(pivot);
-    state.animatedGlobes.push(pivot);
+    attachInkOutline(sphere, 1.0);
+    const spinner = new THREE.Group();
+    spinner.add(sphere);
+    // A couple of craters/moons so the spin reads
+    for (let k = 0; k < 3; k++) {
+      const moon = new THREE.Mesh(new THREE.SphereGeometry(pl.r * (0.1 + 0.05 * k), 10, 8), toonMat(0xd7d2e8));
+      const ang = k * 2.1 + pl.r;
+      moon.position.set(Math.cos(ang) * pl.r * 0.97, (k - 1) * pl.r * 0.45, Math.sin(ang) * pl.r * 0.97);
+      spinner.add(moon);
+    }
+    pivot.add(spinner);
+    state.animatedGlobes.push(spinner);
+
+    // Ring plane: normal of y = a*x + b*z
+    const normal = new THREE.Vector3(-pl.a, 1, -pl.b).normalize();
+    const ringG = new THREE.Group();
+    ringG.quaternion.setFromUnitVectors(up, normal);
+    pivot.add(ringG);
+    const neon = ringNeon[pl.ring] || cyanNeon;
+    const bandMat = new THREE.MeshBasicMaterial({
+      map: bandTex, color: neon.color, transparent: true, opacity: 0.55, side: THREE.DoubleSide,
+      depthWrite: false, blending: THREE.AdditiveBlending
+    });
+    // World angle (atan2(z, x) round the planet) <-> RingGeometry angle: the plane's quaternion maps
+    // local +Y to world -Z, so local angle = -world angle. A world range [w0, w0 + len]:
+    const ringPart = (rIn, rOut, w0, len, mat, segs = 64) => new THREE.Mesh(
+      new THREE.RingGeometry(rIn, rOut, segs, 1, -(w0 + len), len), mat
+    );
+    const angOf = (u) => {
+      const p = sampleTrack(u).pos;
+      return Math.atan2(p.z - pl.z, p.x - pl.x);
+    };
+    const roadAng0 = angOf(pl.arc.start);
+    const roadAng1 = angOf(pl.arc.end);
+    let roadSweep = (roadAng1 - roadAng0) * pl.side;
+    while (roadSweep <= 0) roadSweep += Math.PI * 2;
+    const roadW0 = pl.side > 0 ? roadAng0 : roadAng1; // road part as an increasing world-angle range
+    const roadIn = pl.rho - halfW;
+    const roadOut = pl.rho + halfW;
+
+    // Inside the road the ring is clear of every other road: bands + hoops all the way round
+    const innerIn = pl.r + 7;
+    const innerOut = roadIn - 9;
+    if (innerOut > innerIn + 4) {
+      ringG.add(new THREE.Mesh(bandGeometry(innerIn, innerOut), bandMat));
+      ringG.add(new THREE.Mesh(new THREE.TorusGeometry(innerIn, 0.5, 6, 96), goldNeon));
+      ringG.add(new THREE.Mesh(new THREE.TorusGeometry(innerOut, 0.9, 6, 96), neon));
+    }
+    // Outside the road: only behind the road on the outer planets (that side faces open space;
+    // anywhere else the band would cut through the link roads or a neighbour's ring road)
+    if (pl.side > 0) {
+      const trim = 0.1;
+      const outerBand = ringPart(roadOut + 7, roadOut + 22, roadW0 + trim, roadSweep - trim * 2, bandMat, 72);
+      // ringPart has planar UVs: remap across the band like bandGeometry
+      const pos = outerBand.geometry.attributes.position;
+      const uv = outerBand.geometry.attributes.uv;
+      for (let k = 0; k < pos.count; k++) {
+        uv.setXY(k, (Math.hypot(pos.getX(k), pos.getY(k)) - (roadOut + 7)) / 15, 0.5);
+      }
+      ringG.add(outerBand);
+      const hoopArc = new THREE.TorusGeometry(roadOut + 7, 0.9, 6, 72, roadSweep - trim * 2);
+      const hoop = new THREE.Mesh(hoopArc, neon);
+      // TorusGeometry arcs start at local angle 0 and run anticlockwise: rotate to the road range
+      hoop.rotation.z = -(roadW0 + roadSweep - trim);
+      ringG.add(hoop);
+    }
+    // Faint ghost of the lane where the ring carries on past the road, kept well away from where
+    // the link roads peel off (they leave the ring tangentially, so they stay close for a while)
+    const ghostMat = new THREE.MeshBasicMaterial({ color: neon.color, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false });
+    const free = Math.PI * 2 - roadSweep;
+    const pad = 0.8;
+    if (free > pad * 2 + 0.3) {
+      ringG.add(ringPart(roadIn + 1, roadOut - 1, roadW0 + roadSweep + pad, free - pad * 2, ghostMat));
+    }
   });
 
   // Dense Asteroid Belt Rocks & Glowing Crystal Meteors flanking the entire slalom belt!
@@ -1228,7 +1350,7 @@ export function buildAsteroidsDecor(_course) {
     const z = (rand() - 0.44) * 1350;
     const rad = 4.5 + rand() * 13;
     if (minDistToCurrentTrack(x, z) < rad + 30) continue;
-    if (planets.some((pl) => Math.hypot(x - pl.x, z - pl.z) < pl.ringR + rad + 12)) continue;
+    if (planets.some((pl) => Math.hypot(x - pl.x, z - pl.z) < pl.rho + halfW + 30 + rad)) continue;
 
     const ast = new THREE.Mesh(new THREE.DodecahedronGeometry(rad, 0), rockMats[placed % rockMats.length]);
     ast.position.set(x, y, z);
